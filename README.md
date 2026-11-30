@@ -97,8 +97,11 @@ corepack pnpm tauri build   # 发布
 - [docs/DECISIONS-ENGINEERING.md](docs/DECISIONS-ENGINEERING.md) — 未获产品批复的工程默认值（可被推翻）
 - [docs/reference/](docs/reference/) — 原始规格与 SQL 草案（未改动）
 - [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) — 36 项原始 OPEN 及状态
+- [docs/PLAN.md](docs/PLAN.md) — 里程碑与后续计划
+- [docs/RELEASE.md](docs/RELEASE.md) — 安装包、哈希、脱敏说明
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## 7. 明确未完成
 
 代码签名、自动更新、原生 K 线来源、交易日历/`MARKET_CLOSED`、Win10 回归、24 小时长跑。见 `docs/ARCHITECTURE.md` 第 10–11 节。
+
