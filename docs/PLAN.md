@@ -9,7 +9,8 @@
 | 按规格重建工程（Tauri 2 + React + Rust + SQLite + ECharts） | 完成 | `src/`、`src-tauri/`、`docs/ARCHITECTURE.md` |
 | 真实行情闭环（采集→标准化→三态显示→本地历史/K 线→预警→备份/导出） | 完成 | `docs/TEST_PLAN.md` §2 |
 | 可复现构建 + NSIS 安装包 | 完成 | `release/` 说明、`docs/TEST_PLAN.md` §1 |
-| 视觉系统 v2（数据墨水比 + hairline 工具感） | 完成 | `docs/screenshots/v2-*.png` |
+| 视觉系统 v2（数据墨水比 + hairline 工具感） | 完成 | `docs/screenshots/v3-*.png` |
+| GitHub 仓库与 v1.0.0 Release（含安装包） | 完成 | `releases/tag/v1.0.0` |
 | 来源许可与字段证据 | 完成（许可仍未核） | `docs/DATA_SOURCES.md`、`tests/fixtures/` |
 
 ## 下一阶段（按优先级）
@@ -63,3 +64,4 @@
 | 单一来源 | 源站变更会中断采集 | 解析失败报 `SOURCE_PARSE_FAILED`；备用源已登记 |
 | 本地聚合 K 线 | 新装用户曲线很短 | 界面显示点数与"本地聚合"；不伪造历史 |
 | 无代码签名 | SmartScreen 提示 | 发布说明提前告知 |
+
