@@ -1,0 +1,51 @@
+[package]
+name = "bt-market-monitor"
+version = "1.0.0"
+description = "BT Market Monitor - local Windows desktop multi-instrument market monitor"
+authors = ["BT"]
+edition = "2021"
+rust-version = "1.90"
+
+[lib]
+name = "bt_market_monitor_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "brotli", "charset"] }
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+uuid = { version = "1", features = ["v4"] }
+csv = "1"
+rust_xlsxwriter = "0.105"
+tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
+encoding_rs = "0.8"
+async-trait = "0.1"
+sha2 = "0.10"
+
+[features]
+default = []
+# Official Tauri convention: build the production bundle with the embedded
+# frontend assets. Without it a release binary tries to reach devUrl instead.
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

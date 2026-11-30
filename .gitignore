@@ -1,0 +1,38 @@
+# Build output
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Local runtime data — never committed
+*.db
+*.db-shm
+*.db-wal
+*.db.restore-pending
+backups/
+exports/
+logs/
+*.log
+*.manifest.json
+
+# Installers are published as GitHub Releases, not in the tree
+*.exe
+*.msi
+*.msix
+
+# Local/private working material
+_dl/
+_archive/
+_tmp*/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
