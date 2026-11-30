@@ -25,6 +25,7 @@ export default function App() {
   const dismissToast = useApp((s) => s.dismissToast);
   const collector = useApp((s) => s.collector);
   const licenseNotice = useApp((s) => s.boot?.licenseNotice ?? "");
+  const theme = useApp((s) => s.settings?.theme ?? "system");
   const [noticeHidden, setNoticeHidden] = useState(
     () => sessionStorage.getItem("btmm.noticeHidden") === "1"
   );
@@ -37,6 +38,16 @@ export default function App() {
     document.documentElement.dataset.mode = mode;
     document.documentElement.style.setProperty("--glass-alpha", String(opacity));
   }, [mode, opacity]);
+
+  // Theme: system by default; the settings panel can force dark (black & gold)
+  // or light (champagne) regardless of the OS preference.
+  useEffect(() => {
+    if (theme === "dark" || theme === "light") {
+      document.documentElement.dataset.theme = theme;
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+  }, [theme]);
 
   if (!ready) {
     return (
@@ -127,3 +138,4 @@ export default function App() {
 export function MiniChange({ value }: { value: string | null }) {
   return <Change value={value} suffix="%" />;
 }
+

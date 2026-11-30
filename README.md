@@ -1,6 +1,6 @@
 # BT Market Monitor V1.0
 
-常驻 Windows 桌面的多品种行情监控器。三种窗口形态（A 收缩 / D 悬浮亚克力 / B 详情），本机 SQLite 保存历史，价格预警走 Windows 系统通知，支持备份与 CSV/XLSX 导出。
+常驻 Windows 桌面的多品种行情监控器。三种窗口形态（A 收缩 / D 悬浮亚克力 / B 详情），**黑金 + 液体玻璃**外观（主题可切黑金/浅色/跟随系统），本机 SQLite 保存历史，价格预警走 Windows 系统通知，支持备份与 CSV/XLSX 导出。
 
 **技术栈（锁定）**：Tauri 2 · React 19 · TypeScript · Vite · Rust · Tokio · Reqwest · SQLite（rusqlite bundled）· Apache ECharts · Serde。
 
@@ -104,4 +104,5 @@ corepack pnpm tauri build   # 发布
 ## 7. 明确未完成
 
 代码签名、自动更新、原生 K 线来源、交易日历/`MARKET_CLOSED`、Win10 回归、24 小时长跑。见 `docs/ARCHITECTURE.md` 第 10–11 节。
+
 

@@ -227,6 +227,9 @@ export const useApp = create<AppStore>((set, get) => ({
         accept ? "已开始采集（来源许可未核实的接口）" : "已按你的选择关闭未核实来源的采集",
         "info"
       );
+      // First run opens a large window for the onboarding card; returning to the
+      // chosen mode also restores the canonical geometry.
+      await get().setMode((get().windowState?.mode ?? boot.window.mode) as WindowMode);
     } catch (error) {
       get().showToast(`初始化失败：${quoteError(error)}`, "error");
     }
@@ -467,3 +470,4 @@ export function instrumentName(instruments: Instrument[], id: string): string {
 export function instrumentById(instruments: Instrument[], id: string): Instrument | undefined {
   return instruments.find((i) => i.instrumentId === id);
 }
+

@@ -155,7 +155,7 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            theme: "system".into(),
+            theme: "dark".into(),
             background_opacity: 0.85,
             always_on_top: true,
             autostart: false,
@@ -223,7 +223,6 @@ pub struct SourceHealth {
     pub state: String,
     pub last_error: Option<String>,
     pub last_success_at_ms: Option<i64>,
-    pub consecutive_failures: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -254,3 +253,5 @@ pub struct Bootstrap {
     pub first_run: bool,
     pub license_notice: String,
 }
+
+

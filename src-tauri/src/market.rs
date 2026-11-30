@@ -31,7 +31,7 @@ pub fn view_for(
             let diff = p - r;
             let pct = diff / r * Decimal::from(100);
             (
-                Some(format_dec(diff, instrument.price_scale.max(2))),
+                Some(format_dec(diff, instrument.price_scale)),
                 Some(format_dec(pct, 2)),
             )
         }
@@ -144,4 +144,5 @@ fn format_dec_str(text: &str, scale: i64) -> String {
         None => text.to_string(),
     }
 }
+
 

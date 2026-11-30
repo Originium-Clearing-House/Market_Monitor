@@ -192,7 +192,6 @@ export interface SourceHealth {
   state: string;
   lastError: string | null;
   lastSuccessAtMs: number | null;
-  consecutiveFailures: number;
 }
 
 export interface Diagnostics {
@@ -272,3 +271,4 @@ export const TIMEFRAMES = [
   { key: "1w", label: "周线" },
   { key: "1M", label: "月线" },
 ] as const;
+

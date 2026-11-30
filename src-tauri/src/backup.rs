@@ -178,6 +178,31 @@ pub fn apply_pending_restore(db_path: &Path) -> AppResult<Option<PathBuf>> {
             detail: None,
         });
     }
+    let backup_version: Option<String> = rusqlite::Connection::open_with_flags(
+        &staged,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .ok()
+    .and_then(|conn| {
+        conn.query_row(
+            "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .ok()
+    });
+    if backup_version.as_deref() != Some(SCHEMA_VERSION) {
+        let _ = std::fs::remove_file(&staged);
+        return Err(AppError::Coded {
+            code: "BACKUP_SCHEMA_MISMATCH",
+            message: format!(
+                "备份的数据库版本（{}）与当前版本（{}）不一致，已拒绝恢复",
+                backup_version.unwrap_or_else(|| "未知".into()),
+                SCHEMA_VERSION
+            ),
+            detail: None,
+        });
+    }
     // Keep the pre-restore database under a clearly marked name.
     let stamp = crate::util::to_local(now_ms()).format("%Y%m%d-%H%M%S");
     let displaced = dir.join(format!("btmm-pre-restore-{stamp}.db"));
@@ -227,3 +252,4 @@ pub fn require_dir(app: &AppHandle) -> PathBuf {
 pub fn _unused(_: AppError) {
     let _ = coded_detail("UNUSED", "unused", "unused");
 }
+

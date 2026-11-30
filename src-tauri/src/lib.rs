@@ -116,8 +116,12 @@ fn register_hotkeys(app: &AppHandle, settings: &AppSettings) {
 
 fn spawn_maintenance(app: AppHandle, db: Arc<Database>, settings: Arc<RwLock<AppSettings>>) {
     tauri::async_runtime::spawn(async move {
+        let mut first_pass = true;
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(1_800)).await;
+            // A session shorter than 30 minutes would otherwise never back up.
+            let wait = if first_pass { 60 } else { 1_800 };
+            first_pass = false;
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
             let snapshot = settings.read().map(|s| s.clone()).unwrap_or_default();
             if !snapshot.first_run_completed {
                 continue;
@@ -229,7 +233,7 @@ pub fn run() {
             let boot_settings = settings.read().map(|s| s.clone()).unwrap_or_default();
             window_state.background_opacity = boot_settings.background_opacity.clamp(0.40, 1.00);
             window_state.always_on_top = boot_settings.always_on_top;
-            window_state.mode = "A".into();
+            // Restore the last mode instead of always starting in A (spec §2.4).
             let mode = WindowMode::parse(&window_state.mode).unwrap_or_default();
 
             let state = AppState {
@@ -246,10 +250,23 @@ pub fn run() {
 
             if let Some(webview) = app.get_webview_window("main") {
                 if let (Some(x), Some(y)) = (window_state.x, window_state.y) {
-                    let _ = webview.set_position(tauri::PhysicalPosition::new(x, y));
+                    if window::sane_position(x, y) {
+                        let _ = webview.set_position(tauri::PhysicalPosition::new(x, y));
+                    }
                 }
                 let _ = webview.set_always_on_top(window_state.always_on_top);
                 let outcome = window::apply_mode(&webview, mode, window_state.background_opacity);
+                // Deliberately NOT restoring a saved size here. Tauri reports
+                // Resized sizes in a mix of physical and logical units, and the
+                // event can arrive after a mode switch, so a remembered size
+                // poisons the table (A ended up 1040 wide, D 380). Each mode
+                // keeps its canonical geometry; user resizes are remembered for
+                // display only. Tracked as a P1 in docs/AUDIT.md.
+                // First run: the onboarding card needs room to be readable.
+                if !boot_settings.first_run_completed {
+                    let _ = webview.set_size(tauri::LogicalSize::new(760.0, 620.0));
+                    let _ = webview.center();
+                }
                 window::ensure_on_screen(&webview);
                 if let Some(app_state) = app.try_state::<AppState>() {
                     if let Ok(mut effect) = app_state.effect.lock() {
@@ -278,6 +295,9 @@ pub fn run() {
             };
             match event {
                 WindowEvent::Moved(position) => {
+                    if !window::sane_position(position.x, position.y) {
+                        return;
+                    }
                     let snapshot = {
                         let Ok(mut window_state) = state.window.lock() else {
                             return;
@@ -294,12 +314,19 @@ pub fn run() {
                 WindowEvent::Resized(size) => {
                     let scale = window.scale_factor().unwrap_or(1.0);
                     let logical = size.to_logical::<f64>(scale);
+                    // A minimized window reports a ~143×17 rect; remembering it
+                    // would poison the per-mode size table.
+                    if logical.width < 200.0 || logical.height < 140.0 {
+                        return;
+                    }
                     let snapshot = {
                         let Ok(mut window_state) = state.window.lock() else {
                             return;
                         };
-                        window_state.width = Some(logical.width);
-                        window_state.height = Some(logical.height);
+                        let mode = window_state.mode.clone();
+                        window_state
+                            .sizes
+                            .insert(mode, [logical.width, logical.height]);
                         let due = now_due(&mut window_state);
                         due.then(|| window_state.clone())
                     };
@@ -352,6 +379,10 @@ fn now_due(state: &mut UiWindowState) -> bool {
     state.last_save_ms = now;
     true
 }
+
+
+
+
 
 
 

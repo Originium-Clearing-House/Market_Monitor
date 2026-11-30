@@ -755,6 +755,12 @@ impl Database {
             .collect::<Result<Vec<_>, _>>()?;
         let mut removed = 0usize;
         let now = now_ms();
+        // Collector run rows are diagnostics, not history: keep 30 days.
+        let run_cutoff = now - 30 * 86_400_000;
+        let _ = conn.execute(
+            "DELETE FROM collector_runs WHERE started_at_ms < ?1",
+            params![run_cutoff],
+        );
         for (instrument_id, days) in rows {
             if let Some(days) = days {
                 if days > 0 {
@@ -960,3 +966,4 @@ impl Database {
         Ok(rows)
     }
 }
+

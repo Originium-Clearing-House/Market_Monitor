@@ -59,8 +59,11 @@ pub struct UiWindowState {
     pub mode: String,
     pub x: Option<i32>,
     pub y: Option<i32>,
-    pub width: Option<f64>,
-    pub height: Option<f64>,
+    /// Per-mode remembered size. A single width/height pair cannot work: the
+    /// three modes have very different shapes, and restoring the D-mode size in
+    /// A mode produced a 460×369 "compact" window.
+    #[serde(default)]
+    pub sizes: std::collections::BTreeMap<String, [f64; 2]>,
     pub always_on_top: bool,
     pub background_opacity: f64,
     pub click_through: bool,
@@ -74,8 +77,7 @@ impl Default for UiWindowState {
             mode: "A".into(),
             x: None,
             y: None,
-            width: None,
-            height: None,
+            sizes: std::collections::BTreeMap::new(),
             always_on_top: true,
             background_opacity: 0.85,
             click_through: false,
@@ -97,6 +99,21 @@ pub fn load(app: &AppHandle) -> UiWindowState {
     let mut state: UiWindowState = serde_json::from_str(&text).unwrap_or_default();
     // Click-through must always start disabled (spec §2.5).
     state.click_through = false;
+    // Drop a minimized-window sentinel (Windows reports -32000) so it is never
+    // written back and never applied on the next start.
+    if let (Some(x), Some(y)) = (state.x, state.y) {
+        if !sane_position(x, y) {
+            state.x = None;
+            state.y = None;
+        }
+    }
+    // Discard sizes recorded while minimized or during a mode switch race.
+    state
+        .sizes
+        .retain(|_, size| size[0] >= 200.0 && size[1] >= 140.0);
+    state
+        .sizes
+        .retain(|_, size| size[0] >= 200.0 && size[1] >= 140.0);
     state.background_opacity = state.background_opacity.clamp(0.40, 1.00);
     if WindowMode::parse(&state.mode).is_none() {
         state.mode = "A".into();
@@ -177,6 +194,13 @@ pub fn clear_glass(window: &WebviewWindow) -> EffectOutcome {
     }
 }
 
+/// Windows reports `-32000` for a minimized window's rect. Persisting that as
+/// the last position makes every later start jump off-screen before the
+/// rescue pass puts it back, so such coordinates are rejected at both ends.
+pub fn sane_position(x: i32, y: i32) -> bool {
+    x.abs() < 30_000 && y.abs() < 30_000
+}
+
 /// Move a window back into a visible desktop region when the monitor that held
 /// it is gone (spec §11.4).
 pub fn ensure_on_screen(window: &WebviewWindow) {
@@ -245,9 +269,12 @@ pub fn apply_mode(
     opacity: f64,
 ) -> EffectOutcome {
     let (width, height, min_width, min_height) = geometry(mode);
+    // Decorations first: toggling them changes the non-client area, and doing it
+    // after `set_size` makes Windows re-layout and discard the size we just set
+    // (D came out 29px taller than asked, B 28px shorter).
+    let _ = window.set_decorations(mode != WindowMode::D);
     let _ = window.set_min_size(Some(LogicalSize::new(min_width, min_height)));
     let _ = window.set_size(LogicalSize::new(width, height));
-    let _ = window.set_decorations(mode != WindowMode::D);
 
     if mode == WindowMode::D {
         apply_glass(window, opacity)
@@ -255,4 +282,8 @@ pub fn apply_mode(
         clear_glass(window)
     }
 }
+
+
+
+
 

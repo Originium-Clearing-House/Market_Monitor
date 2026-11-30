@@ -58,12 +58,13 @@ impl AppState {
 }
 
 fn window_view(state: &UiWindowState, effect: &(bool, String, Option<String>)) -> WindowState {
+    let size = state.sizes.get(&state.mode).copied();
     WindowState {
         mode: state.mode.clone(),
         x: state.x,
         y: state.y,
-        width: state.width,
-        height: state.height,
+        width: size.map(|value| value[0]),
+        height: size.map(|value| value[1]),
         always_on_top: state.always_on_top,
         background_opacity: state.background_opacity,
         click_through: state.click_through,
@@ -329,6 +330,12 @@ pub fn update_settings(
         }
     }
 
+    let previous_accept = state
+        .settings
+        .read()
+        .map(|s| s.accept_unverified_license)
+        .unwrap_or(true);
+
     {
         let mut settings = state
             .settings
@@ -336,6 +343,26 @@ pub fn update_settings(
             .map_err(|_| coded("LOCK_POISONED", "设置锁不可用"))?;
         *settings = next.clone();
         state.db.save_settings(&settings)?;
+    }
+
+    // The licence switch owns the source admission state. Without this, turning
+    // it off once (which marks every unverified source DISABLED) would make the
+    // collector permanently empty even after turning it back on.
+    if previous_accept != next.accept_unverified_license {
+        let target = if next.accept_unverified_license {
+            "DEGRADED"
+        } else {
+            "DISABLED"
+        };
+        for source in state.db.sources()? {
+            if source.license_status == "unverified" {
+                state.db.set_source_validation(&source.source_id, target)?;
+            }
+        }
+        tracing::info!(
+            "licence switch changed: unverified sources -> {}",
+            target
+        );
     }
 
     // Autostart is a system integration, not just a stored preference.
@@ -399,6 +426,14 @@ pub fn set_window_mode(
         .get_webview_window("main")
         .ok_or_else(|| coded("WINDOW_NOT_FOUND", "主窗口不存在"))?;
 
+    // Record the target mode before resizing: `apply_mode` resizes the window,
+    // and the resulting Resized event would otherwise attribute the new size to
+    // the previous mode (which is how A ended up remembering the D-mode size).
+    if let Ok(mut window_state) = state.window.lock() {
+        window_state.mode = parsed.code().to_string();
+        window_state.click_through = false;
+    }
+
     // No lock is held across the window calls (they can re-enter the event
     // handler which also takes this mutex).
     let outcome = window::apply_mode(&webview, parsed, opacity);
@@ -409,8 +444,6 @@ pub fn set_window_mode(
             .window
             .lock()
             .map_err(|_| coded("LOCK_POISONED", "窗口状态锁不可用"))?;
-        window_state.mode = parsed.code().to_string();
-        window_state.click_through = false;
         window::save(&app, &window_state);
     }
     if let Ok(mut effect) = state.effect.lock() {
@@ -434,6 +467,10 @@ pub fn toggle_always_on_top(app: AppHandle, state: State<'_, AppState>) -> AppRe
     };
     if let Some(webview) = app.get_webview_window("main") {
         let _ = webview.set_always_on_top(next);
+    }
+    if let Ok(mut settings) = state.settings.write() {
+        settings.always_on_top = next;
+        let _ = state.db.save_settings(&settings);
     }
     Ok(next)
 }
@@ -461,6 +498,12 @@ pub fn set_background_opacity(
                 *effect = (outcome.applied, outcome.effect, outcome.detail);
             }
         }
+    }
+    // Persist into settings as well: startup rebuilds window state from
+    // settings, so a slider value only in window-state.json is lost on restart.
+    if let Ok(mut settings) = state.settings.write() {
+        settings.background_opacity = clamped;
+        let _ = state.db.save_settings(&settings);
     }
     let _ = app.emit("window:changed", ());
     Ok(clamped)
@@ -551,7 +594,6 @@ pub fn get_diagnostics(app: AppHandle, state: State<'_, AppState>) -> AppResult<
                 state: s.validation_state,
                 last_error: s.last_error_code,
                 last_success_at_ms: s.last_success_at_ms,
-                consecutive_failures: 0,
             })
             .collect(),
         app_data_dir,
@@ -626,4 +668,8 @@ pub fn prepare_exit(app: AppHandle, state: State<'_, AppState>) -> AppResult<()>
     state.ready.store(false, Ordering::SeqCst);
     Ok(())
 }
+
+
+
+
 

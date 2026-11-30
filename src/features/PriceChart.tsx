@@ -9,12 +9,15 @@ interface Props {
   unit: string;
   /** Change vs the reference price; decides the line colour (not first-vs-last). */
   change?: string | null;
+  /** Previous close / settlement, drawn as a gold dashed rule. */
+  reference?: string | null;
 }
 
-const UP = "#b3261e";
-const UP_DARK = "#ff6b5e";
-const DOWN = "#0f6b4f";
-const DOWN_DARK = "#4ec9a0";
+const UP_DARK = "#f4543f";
+const UP_LIGHT = "#c0392b";
+const DOWN_DARK = "#35c496";
+const DOWN_LIGHT = "#0e7a57";
+const GOLD = "#d9b45e";
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -31,21 +34,31 @@ function formatDay(ms: number): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
+export function PriceChart({ instrumentId, timeframe, unit, change, reference }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const [bars, setBars] = useState<Bar[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dark, setDark] = useState(
-    () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false
+    () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true
   );
 
   useEffect(() => {
+    const read = () =>
+      document.documentElement.dataset.theme === "dark" ||
+      (document.documentElement.dataset.theme !== "light" &&
+        (window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true));
+    setDark(read());
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = (event: MediaQueryListEvent) => setDark(event.matches);
+    const listener = () => setDark(read());
     media.addEventListener("change", listener);
-    return () => media.removeEventListener("change", listener);
+    const observer = new MutationObserver(listener);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      media.removeEventListener("change", listener);
+      observer.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -90,10 +103,10 @@ export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
 
   const option = useMemo<echarts.EChartsOption>(() => {
     const isLine = timeframe === "tick";
-    const up = dark ? UP_DARK : UP;
-    const down = dark ? DOWN_DARK : DOWN;
-    const textColor = dark ? "#6f7278" : "#8b8d92";
-    const gridColor = dark ? "rgba(255,255,255,0.055)" : "rgba(23,24,26,0.055)";
+    const up = dark ? UP_DARK : UP_LIGHT;
+    const down = dark ? DOWN_DARK : DOWN_LIGHT;
+    const textColor = dark ? "#7b7468" : "#8a8070";
+    const gridColor = dark ? "rgba(255,255,255,0.045)" : "rgba(60,48,30,0.06)";
     const rising = Number(change ?? 0) >= 0;
     const seriesColor = rising ? up : down;
 
@@ -125,7 +138,33 @@ export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
       axisTick: { show: false },
     };
 
-    const grid = { left: 48, right: 54, top: 14, bottom: 24 };
+    const grid = { left: 48, right: 58, top: 16, bottom: 24 };
+    const tooltip = {
+      trigger: "axis" as const,
+      backgroundColor: dark ? "rgba(15,17,20,0.94)" : "rgba(255,253,248,0.96)",
+      borderColor: dark ? "rgba(217,180,94,0.28)" : "rgba(154,122,46,0.3)",
+      textStyle: { color: dark ? "#f4efe4" : "#1c1914", fontSize: 10 },
+      extraCssText: "backdrop-filter: blur(12px); border-radius: 8px;",
+    };
+
+    // Gold dashed reference rule (previous close / settlement).
+    const refValue = reference ? Number(reference) : null;
+    const refMark =
+      refValue !== null && Number.isFinite(refValue) && refValue > 0
+        ? {
+            silent: true,
+            symbol: "none" as const,
+            label: {
+              formatter: `基准 ${refValue.toFixed(2)}`,
+              position: "insideEndTop" as const,
+              color: GOLD,
+              fontSize: 9,
+              fontFamily: "Cascadia Mono, Consolas, monospace",
+            },
+            lineStyle: { color: GOLD, type: "dashed" as const, width: 1, opacity: 0.55 },
+            data: [{ yAxis: refValue }],
+          }
+        : undefined;
 
     if (isLine) {
       const points = bars.map((bar) => [bar.timeMs, Number(bar.close)]);
@@ -133,14 +172,12 @@ export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
       return {
         animation: false,
         grid,
-        tooltip: {
-          trigger: "axis",
-          backgroundColor: dark ? "#131417" : "#ffffff",
-          borderColor: gridColor,
-          textStyle: { color: dark ? "#f1f1ef" : "#17181a", fontSize: 10 },
-          valueFormatter: (value) => `${Number(value).toFixed(4)} ${unit}`,
+        tooltip: { ...tooltip, valueFormatter: (value) => `${Number(value).toFixed(4)} ${unit}` },
+        xAxis: {
+          type: "time",
+          ...baseAxis,
+          axisLabel: { ...baseAxis.axisLabel, formatter: labelFor as never },
         },
-        xAxis: { type: "time", ...baseAxis, axisLabel: { ...baseAxis.axisLabel, formatter: labelFor as never } },
         yAxis,
         series: [
           {
@@ -149,15 +186,15 @@ export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
             showSymbol: false,
             symbol: "circle",
             symbolSize: 3,
-            lineStyle: { width: 1.5, color: seriesColor },
+            lineStyle: { width: 1.5, color: seriesColor, shadowColor: seriesColor, shadowBlur: 8 },
             itemStyle: { color: seriesColor },
             areaStyle: {
               color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: rising ? `${up}22` : `${down}22` },
-                { offset: 1, color: rising ? `${up}03` : `${down}03` },
+                { offset: 0, color: rising ? `${up}14` : `${down}14` },
+                { offset: 1, color: rising ? `${up}00` : `${down}00` },
               ]),
             },
-            // Direct label at the endpoint instead of a legend (Tufte).
+            markLine: refMark,
             endLabel: {
               show: points.length > 0,
               formatter: () => last.toFixed(2),
@@ -181,13 +218,7 @@ export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
     return {
       animation: false,
       grid,
-      tooltip: {
-        trigger: "axis",
-        axisPointer: { type: "cross" },
-        backgroundColor: dark ? "#131417" : "#ffffff",
-        borderColor: gridColor,
-        textStyle: { color: dark ? "#f1f1ef" : "#17181a", fontSize: 10 },
-      },
+      tooltip: { ...tooltip, axisPointer: { type: "cross" } },
       xAxis: {
         type: "category",
         data: categories,
@@ -200,10 +231,11 @@ export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
           type: "candlestick",
           data: ohlc,
           itemStyle: { color: up, color0: down, borderColor: up, borderColor0: down },
+          markLine: refMark,
         },
       ],
     };
-  }, [bars, dark, timeframe, unit, change]);
+  }, [bars, dark, timeframe, unit, change, reference]);
 
   useEffect(() => {
     chartRef.current?.setOption(option, true);
@@ -233,3 +265,4 @@ export function PriceChart({ instrumentId, timeframe, unit, change }: Props) {
     </div>
   );
 }
+

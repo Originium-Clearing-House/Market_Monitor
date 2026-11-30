@@ -298,6 +298,7 @@ export function DetailView() {
             timeframe={timeframe}
             unit={instrument.quoteUnit}
             change={quote?.changePct ?? null}
+            reference={quote?.referencePrice ?? null}
           />
         ) : (
           <div className="detail__unavailable">
@@ -413,4 +414,5 @@ function FxCard() {
     </div>
   );
 }
+
 

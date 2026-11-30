@@ -9,7 +9,7 @@
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| `BT Market Monitor_1.0.0_x64-setup.exe` | 3,581,193 字节 | `B48692C3E53C894FBF8D051505E21343C94AEB14E949475C03B34CA1850D8EFB` |
+| `BT Market Monitor_1.0.0_x64-setup.exe` | 3,588,853 字节 | `7479CBE249B3A485A6A0793D7604064DFF488A1D321989CD12669AA11EFC9FCF` |
 | `bt-market-monitor.exe`（安装后） | 8,499,200 字节 | — |
 
 安装包通过 GitHub Release 附件分发（`.exe` 不进仓库）：
@@ -47,4 +47,5 @@
 - 个人身份信息：截图只有公开行情与界面本身。
 
 包含的行情数据（`tests/fixtures/sina-live-2026-11-30.json`）是公开市场快照，用于验证字段布局。
+
 

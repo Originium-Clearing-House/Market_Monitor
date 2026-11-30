@@ -137,6 +137,20 @@ export function SettingsPanel() {
       </header>
 
       <div className="panel__body">
+        <Section title="外观">
+          <Field label="主题" hint="黑金为默认；浅色为香槟金">
+            <Segmented
+              options={[
+                { key: "system", label: "跟随系统" },
+                { key: "dark", label: "黑金" },
+                { key: "light", label: "浅色" },
+              ]}
+              value={(draft.theme as "system" | "dark" | "light") ?? "system"}
+              onChange={(next) => patch({ theme: next })}
+            />
+          </Field>
+        </Section>
+
         <Section title="窗口">
           <Field label="D 模式背景不透明度" hint={`${Math.round(draft.backgroundOpacity * 100)}% · 仅影响背景层`}>
             <input
@@ -644,3 +658,4 @@ export function CategoriesPanel() {
     </div>
   );
 }
+
