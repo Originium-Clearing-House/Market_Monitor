@@ -546,13 +546,23 @@ pub fn list_backups(state: State<'_, AppState>) -> AppResult<Vec<BackupRecord>> 
 }
 
 #[tauri::command]
-pub fn verify_backup(path: String) -> AppResult<bool> {
-    Ok(backup::verify_file(std::path::Path::new(&path)))
+pub fn verify_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> AppResult<bool> {
+    let settings = state.settings_snapshot();
+    backup::verify_managed(&app, &settings, std::path::Path::new(&path))
 }
 
 #[tauri::command]
-pub fn restore_backup(state: State<'_, AppState>, path: String) -> AppResult<String> {
-    backup::request_restore(&state.db, std::path::Path::new(&path))?;
+pub fn restore_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> AppResult<String> {
+    let settings = state.settings_snapshot();
+    backup::request_restore(&app, &state.db, &settings, std::path::Path::new(&path))?;
     Ok("恢复文件已校验并暂存；请退出并重新启动应用以完成恢复（当前数据库已保留）".into())
 }
 

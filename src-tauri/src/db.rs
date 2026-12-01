@@ -30,6 +30,13 @@ const MIGRATIONS: &[(&str, &str)] = &[
 /// revision is still restorable because the runner upgrades it on next open.
 pub const SCHEMA_VERSION: &str = "0002";
 
+/// The ordered migration list, exposed so the backup importer can validate an
+/// unknown file against the *real* schema chain instead of trusting a version
+/// string inside it.
+pub fn migrations() -> &'static [(&'static str, &'static str)] {
+    MIGRATIONS
+}
+
 pub struct Database {
     conn: Mutex<Connection>,
     path: PathBuf,
