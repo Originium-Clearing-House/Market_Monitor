@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BT Market Monitor · 布局方向预览 v0</title>
+<style>
+  /* Tokens copied from src/styles/global.css (dark theme) so the preview speaks
+     the same material as the shipped window. */
+  :root {
+    color-scheme: dark;
+    --font-sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+    --up: #f4543f;
+    --up-soft: rgba(244, 84, 63, 0.14);
+    --down: #35c496;
+    --down-soft: rgba(53, 196, 150, 0.13);
+    --flat: #8b8477;
+
+    --bg: #08090b;
+    --bg-elevated: #0f1114;
+    --sunken: #0b0c0f;
+    --titlebar: rgba(17, 18, 22, 0.72);
+
+    --hairline: rgba(255, 255, 255, 0.085);
+    --hairline-strong: rgba(255, 255, 255, 0.16);
+
+    --ink: #f4efe4;
+    --ink-2: #b8b0a0;
+    --ink-3: #7b7468;
+
+    --gold: #d9b45e;
+    --gold-bright: #f2dca4;
+    --gold-deep: #8a6c2f;
+    --gold-line: rgba(217, 180, 94, 0.22);
+    --gold-glow: rgba(217, 180, 94, 0.16);
+    --accent-soft: rgba(217, 180, 94, 0.14);
+
+    --danger: #ff5a4c;
+
+    --glass-tint: rgba(255, 255, 255, 0.045);
+    --glass-tint-strong: rgba(255, 255, 255, 0.075);
+    --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    --glass-edge: 0 0 0 1px rgba(217, 180, 94, 0.13);
+
+    --shadow-2: 0 24px 60px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(217, 180, 94, 0.12);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --r-sm: 4px;
+    --r-md: 9px;
+    --r-lg: 14px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 520px at 78% -10%, rgba(217, 180, 94, 0.1), transparent 62%),
+      radial-gradient(700px 420px at 8% 110%, rgba(53, 196, 150, 0.05), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 34px 28px 72px;
+  }
+
+  .kicker {
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--gold);
+    font-family: var(--font-mono);
+  }
+
+  h1 {
+    margin: 8px 0 6px;
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-wrap: pretty;
+  }
+
+  .lede {
+    margin: 0;
+    max-width: 62ch;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--ink-2);
+  }
+
+  .rules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 18px 0 0;
+    padding: 12px 14px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: rgba(255, 255, 255, 0.02);
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+
+  .rules b { color: var(--ink); font-weight: 600; }
+
+  .tabs {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 26px 0 22px;
+    padding: 10px 0;
+    background: linear-gradient(180deg, rgba(8, 9, 11, 0.96), rgba(8, 9, 11, 0.72));
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .tab {
+    appearance: none;
+    border: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--ink-2);
+    border-radius: 999px;
+    padding: 7px 15px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+    transition: color var(--ease) 150ms, border-color var(--ease) 150ms, background var(--ease) 150ms;
+  }
+
+  .tab:hover { color: var(--ink); border-color: var(--hairline-strong); }
+
+  .tab[aria-selected="true"] {
+    color: #10110f;
+    background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  .tab-note {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+  }
+
+  .direction { display: none; }
+  .direction.is-active { display: block; animation: rise 260ms var(--ease); }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .dir-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 18px;
+    align-items: start;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .dir-head h2 {
+    margin: 0 0 6px;
+    font-size: 19px;
+    font-weight: 600;
+  }
+
+  .dir-head p {
+    margin: 0;
+    max-width: 70ch;
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+
+  .dir-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--gold-line);
+    border-radius: 999px;
+    color: var(--gold);
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .windows {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 22px;
+    padding: 20px 0 8px;
+  }
+
+  .win-block { display: flex; flex-direction: column; gap: 7px; }
+
+  .win-label {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 10px;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+  }
+
+  .win-label b { color: var(--ink-2); font-weight: 500; }
+
+  /* ------------------------------------------------------------ window shell */
+
+  .win {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--r-lg);
+    background:
+      linear-gradient(168deg, rgba(24, 26, 30, 0.92), rgba(9, 10, 13, 0.96));
+    box-shadow: var(--glass-edge), var(--shadow-2), var(--glass-rim);
+    backdrop-filter: blur(22px) saturate(150%);
+  }
+
+  .win::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      radial-gradient(120% 70% at 50% -20%, rgba(242, 220, 164, 0.12), transparent 62%);
+  }
+
+  .win-a { width: 380px; height: 280px; }
+  .win-d { width: 460px; height: 340px; }
+  .win-b { width: 1040px; height: 680px; }
+
+  .bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--titlebar);
+    -webkit-app-region: drag;
+  }
+
+  .bar__brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
+
+  .bar__mark {
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--gold-line);
+    background: linear-gradient(160deg, rgba(242, 220, 164, 0.24), rgba(138, 108, 47, 0.12));
+    color: var(--gold-bright);
+    font-family: var(--font-mono);
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+
+  .bar__name { font-size: 10.5px; color: var(--ink-2); letter-spacing: 0.02em; }
+
+  .bar__actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+
+  .icon-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 4px;
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: default;
+  }
+
+  .icon-btn.is-active { border-color: var(--gold); color: var(--gold); background: var(--accent-soft); }
+
+  .badge {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    min-width: 12px;
+    height: 12px;
+    padding: 0 3px;
+    border-radius: 6px;
+    background: var(--danger);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 8px;
+    line-height: 12px;
+    text-align: center;
+    box-shadow: 0 0 0 1px #08090b;
+  }
+
+  .modes { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--hairline); border-radius: var(--r-sm); }
+
+  .modes span {
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 14px;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: var(--ink-3);
+  }
+
+  .modes .on { background: var(--accent-soft); color: var(--gold); }
+
+  .body { position: relative; z-index: 2; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+
+  /* ------------------------------------------------------------------- A mode */
+
+  .a-pulse {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 11px 6px;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 9px;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+  }
+
+  .a-pulse .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ok, #3ecfa0); }
+
+  .a-pulse em { font-style: normal; color: var(--ink-2); }
+
+  .rows { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+
+  .row {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .row__name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .row__name b { font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row__name span { font-family: var(--font-mono); font-size: 8.5px; color: var(--ink-3); }
+
+  .row__price { font-family: var(--font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .row__chg { font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .flat { color: var(--flat); }
+
+  .row__chg.up { background: var(--up-soft); border-radius: 3px; padding: 1px 4px; }
+  .row__chg.down { background: var(--down-soft); border-radius: 3px; padding: 1px 4px; }
+
+  /* ------------------------------------------------------------------- D mode */
+
+  .d-body { flex: 1 1 auto; display: grid; grid-template-columns: 1.15fr 0.85fr; min-height: 0; }
+
+  .d-left { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--hairline); }
+
+  .d-head { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px 2px; }
+  .d-head b { font-size: 12.5px; font-weight: 600; }
+  .d-head span { font-family: var(--font-mono); font-size: 8.5px; color: var(--ink-3); }
+
+  .d-last { display: flex; align-items: baseline; gap: 10px; padding: 0 12px 6px; }
+  .d-last strong { font-family: var(--font-mono); font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+  .d-last em { font-style: normal; font-family: var(--font-mono); font-size: 11px; }
+
+  .chart { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0 8px 6px; }
+  .chart svg { display: block; width: 100%; height: 100%; }
+
+  .d-periods { display: flex; gap: 3px; padding: 0 12px 9px; }
+  .d-periods span {
+    padding: 2px 7px;
+    border: 1px solid var(--hairline);
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    color: var(--ink-3);
+  }
+  .d-periods .on { border-color: var(--gold-line); color: var(--gold); background: var(--accent-soft); }
+
+  .d-right { display: flex; flex-direction: column; min-width: 0; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .fact { padding: 8px 11px; border-bottom: 1px solid var(--hairline); }
+  .fact span { display: block; font-size: 8.5px; color: var(--ink-3); margin-bottom: 2px; }
+  .fact b { font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
+
+  .freshness { display: flex; align-items: center; gap: 6px; padding: 7px 11px; font-size: 9px; color: var(--ink-3); }
+  .freshness .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ok, #3ecfa0); }
+  .freshness b { color: var(--ink-2); font-weight: 500; }
+
+  .d-alerts { margin: 0 9px 9px; padding: 7px 9px; border: 1px solid var(--gold-line); border-radius: var(--r-sm); background: rgba(217, 180, 94, 0.05); }
+  .d-alerts header { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; }
+  .d-alerts header b { font-size: 9.5px; color: var(--gold); font-weight: 600; }
+  .d-alerts header span { margin-left: auto; font-family: var(--font-mono); font-size: 8px; color: var(--ink-3); }
+  .d-alerts p { margin: 0; font-size: 9px; line-height: 1.5; color: var(--ink-2); }
+
+  /* ------------------------------------------------------------------- B mode */
+
+  .b-body { flex: 1 1 auto; display: grid; grid-template-columns: 1.35fr 1fr; min-height: 0; }
+
+  .b-chart { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--hairline); }
+
+  .b-chart-head { display: flex; align-items: baseline; gap: 10px; padding: 11px 14px 4px; }
+  .b-chart-head b { font-size: 13px; font-weight: 600; }
+  .b-chart-head span { font-family: var(--font-mono); font-size: 9px; color: var(--ink-3); }
+  .b-chart-head .chg { margin-left: auto; font-family: var(--font-mono); font-size: 11px; }
+
+  .b-chart-body { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 4px 12px 10px; }
+  .b-chart-body svg { display: block; width: 100%; height: 100%; }
+
+  .b-facts { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--hairline); }
+  .b-facts .fact { border-bottom: 0; border-right: 1px solid var(--hairline); }
+  .b-facts .fact:last-child { border-right: 0; }
+
+  .b-side { display: flex; flex-direction: column; min-width: 0; }
+
+  .b-table-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--hairline); }
+  .b-table-head b { font-size: 10px; letter-spacing: 0.04em; color: var(--ink-2); }
+  .b-table-head span { margin-left: auto; font-family: var(--font-mono); font-size: 8.5px; color: var(--ink-3); }
+
+  .pro { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .pro__head, .pro__row {
+    display: grid;
+    grid-template-columns: 1.5fr 0.9fr 0.8fr 0.8fr;
+    gap: 8px;
+    align-items: baseline;
+    padding: 5px 12px;
+  }
+  .pro__head { border-bottom: 1px solid var(--hairline-strong); font-size: 8px; color: var(--ink-3); letter-spacing: 0.04em; }
+  .pro__head span:not(:first-child), .pro__row > *:not(:first-child) { text-align: right; }
+  .pro__row { border-bottom: 1px solid var(--hairline); }
+  .pro__row.is-active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--gold); }
+
+  .pro__name { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+  .pro__name b { font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pro__name i { font-style: normal; font-family: var(--font-mono); font-size: 8px; color: var(--ink-3); }
+  .pro__unit { font-family: var(--font-mono); font-size: 8px; color: var(--ink-3); white-space: nowrap; }
+
+  .pro__num { font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .pro__num.strong { color: var(--ink); font-weight: 600; }
+
+  .b-alerts { border-top: 1px solid var(--hairline); padding: 8px 12px 10px; }
+  .b-alerts header { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .b-alerts header b { font-size: 9.5px; color: var(--ink-2); }
+  .b-alerts header span { margin-left: auto; font-family: var(--font-mono); font-size: 8px; color: var(--ink-3); }
+
+  .event { display: flex; align-items: baseline; gap: 7px; padding: 3px 0; font-size: 9px; color: var(--ink-2); }
+  .event time { font-family: var(--font-mono); font-size: 8px; color: var(--ink-3); }
+  .event .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--danger); flex: 0 0 auto; }
+
+  /* --------------------------------------------------------------- direction 2 */
+
+  .d2 .win { border-radius: var(--r-sm); background: linear-gradient(180deg, #0d0f12, #0a0b0e); }
+  .d2 .win::before { display: none; }
+  .d2 .bar { background: #101216; border-bottom-color: var(--gold-line); }
+  .d2 .row { padding: 6px 10px; border-bottom-style: dashed; }
+  .d2 .row__price { font-size: 13px; }
+  .d2 .a-pulse { font-size: 8.5px; letter-spacing: 0.05em; text-transform: uppercase; }
+  .d2 .pro__head, .d2 .pro__row { padding: 4px 10px; }
+  .d2 .pro__head, .d2 .pro__row { grid-template-columns: 1.7fr 0.85fr 0.75fr 0.7fr; }
+  .d2 .pro__name b { font-size: 9.5px; }
+  .d2 .pro__unit { font-size: 7.5px; }
+  .d2 .d-last strong { font-size: 26px; }
+  .d2 .facts { grid-template-columns: 1fr 1fr 1fr; }
+
+  /* --------------------------------------------------------------- direction 3 */
+
+  .d3 .win { border-radius: 18px; }
+  .d3 .a-cards {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    padding: 9px;
+    overflow: hidden;
+  }
+  .d3 .a-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 8px 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: linear-gradient(165deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+  }
+  .d3 .a-card .name { display: flex; align-items: baseline; gap: 5px; }
+  .d3 .a-card .name b { font-size: 10px; font-weight: 500; }
+  .d3 .a-card .name span { font-family: var(--font-mono); font-size: 8px; color: var(--ink-3); }
+  .d3 .a-card .num { display: flex; align-items: baseline; gap: 6px; }
+  .d3 .a-card .num strong { font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
+  .d3 .a-card .num em { font-style: normal; font-family: var(--font-mono); font-size: 9px; }
+  .d3 .a-card .spark { height: 14px; margin-top: 2px; }
+  .d3 .a-card .spark svg { width: 100%; height: 100%; display: block; }
+
+  /* Direction 3 keeps the large chart on the left: the brief asked D mode for a
+     bigger trend, so stacking it above the facts would shrink it. */
+  .d3 .d-body { grid-template-columns: 1.1fr 0.9fr; }
+  .d3 .d-left { border-right: 1px solid var(--hairline); }
+  .d3 .d-right .facts { grid-template-columns: 1fr 1fr; }
+  .d3 .d-alerts { margin: 0 9px 9px; }
+
+  .d3 .b-body { grid-template-columns: 1fr; grid-template-rows: 1.15fr 0.85fr; }
+  .d3 .b-chart { border-right: 0; border-bottom: 1px solid var(--hairline); }
+  .d3 .b-side { flex-direction: row; }
+  .d3 .d3-side__table { flex: 1 1 58%; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .d3 .d3-side__table .pro { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .d3 .b-side > .b-alerts { flex: 1 1 42%; min-width: 0; border-top: 0; border-left: 1px solid var(--hairline); }
+
+  /* ------------------------------------------------------------------ footnote */
+
+  .notes {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px solid var(--hairline);
+    font-size: 11px;
+    line-height: 1.75;
+    color: var(--ink-3);
+  }
+  .notes b { color: var(--ink-2); font-weight: 500; }
+  .notes ul { margin: 8px 0 0; padding-left: 16px; }
+  .notes li { margin-bottom: 4px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .direction.is-active { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="kicker">BT Market Monitor · Layout Preview v0</div>
+  <h1>三种布局方向，同一套黑金玻璃</h1>
+  <p class="lede">
+    三个方向都遵守已确认的原则：A 约 4 行可滚动、不自动轮播；D 用更大的走势和更多状态；
+    B 以图表为主、专业表按需展开；未读角标不抢焦点；红涨绿跌，金色只做选中与品牌。
+    差别在 <b>信息组织方式</b>，不是换皮。
+  </p>
+  <div class="rules">
+    <span><b>A</b> 380×280 · 常驻看 4 个品种</span>
+    <span><b>D</b> 460×340 · 单品种详情</span>
+    <span><b>B</b> 1040×680 · 图表 + 表格</span>
+    <span><b>示例数据</b> 非真实行情</span>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="布局方向">
+    <button class="tab" role="tab" aria-selected="true" data-dir="1">方向 1 · 仪表盘</button>
+    <button class="tab" role="tab" aria-selected="false" data-dir="2">方向 2 · 终端</button>
+    <button class="tab" role="tab" aria-selected="false" data-dir="3">方向 3 · 卡片</button>
+    <span class="tab-note">点击切换 · 回复方向编号即可</span>
+  </div>
+
+  <!-- ============================================================ direction 1 -->
+  <section class="direction is-active" id="dir-1" role="tabpanel">
+    <div class="dir-head">
+      <div>
+        <h2>方向 1 · 仪表盘</h2>
+        <p>
+          像一块小型行情仪表：顶部一条市场脉搏，下面 4 行报价带轻分隔；详情页左侧是大走势，
+          右侧是事实卡与预警；宽窗把图表放在主位，表格退到右侧并保持逐行单位。
+          最贴近现有界面，改动最小，适合“先稳住日常使用”。
+        </p>
+      </div>
+      <span class="dir-tag">稳妥 · 延续现有</span>
+    </div>
+
+    <div class="windows">
+      <div class="win-block">
+        <div class="win-label"><b>A</b><span>380×280 · 4 行</span></div>
+        <div class="win win-a">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">行情监控</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <div class="modes"><span class="on">A</span><span>D</span><span>B</span></div>
+            </div>
+          </div>
+          <div class="body">
+            <div class="a-pulse"><span class="dot"></span><em>4 个品种</em><span>·</span><span>12 秒前更新</span><span style="margin-left:auto">09:41</span></div>
+            <div class="rows">
+              <div class="row">
+                <div class="row__name"><b>现货黄金</b><span>XAU/USD · USD/oz</span></div>
+                <div class="row__price">3,644.02</div>
+                <div class="row__chg up">+0.28%</div>
+              </div>
+              <div class="row">
+                <div class="row__name"><b>沪铜连续</b><span>CU0 · CNY/t</span></div>
+                <div class="row__price">91,660</div>
+                <div class="row__chg down">-0.62%</div>
+              </div>
+              <div class="row">
+                <div class="row__name"><b>美元/人民币</b><span>USD/CNY · 1美元</span></div>
+                <div class="row__price">7.1000</div>
+                <div class="row__chg flat">-0.03%</div>
+              </div>
+              <div class="row">
+                <div class="row__name"><b>布伦特原油</b><span>BRENT · USD/bbl</span></div>
+                <div class="row__price">78.42</div>
+                <div class="row__chg up">+0.41%</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win-block">
+        <div class="win-label"><b>D</b><span>460×340 · 走势 + 事实</span></div>
+        <div class="win win-d">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">现货黄金</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <div class="modes"><span>A</span><span class="on">D</span><span>B</span></div>
+            </div>
+          </div>
+          <div class="body d-body">
+            <div class="d-left">
+              <div class="d-head"><b>XAU/USD</b><span>USD / 金衡盎司</span></div>
+              <div class="d-last"><strong>3,644.02</strong><em class="up">+10.02 (+0.28%)</em></div>
+              <div class="chart">
+                <svg viewBox="0 0 260 110" preserveAspectRatio="none" role="img" aria-label="黄金日内走势示意">
+                  <defs>
+                    <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#f4543f" stop-opacity="0.26"/>
+                      <stop offset="100%" stop-color="#f4543f" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
+                    <line x1="0" y1="22" x2="260" y2="22"/><line x1="0" y1="55" x2="260" y2="55"/><line x1="0" y1="88" x2="260" y2="88"/>
+                  </g>
+                  <path d="M0,78 L13,74 L26,80 L39,68 L52,72 L65,60 L78,64 L91,52 L104,58 L117,46 L130,52 L143,40 L156,47 L169,38 L182,44 L195,33 L208,38 L221,28 L234,34 L247,24 L260,27 L260,110 L0,110 Z" fill="url(#g1)"/>
+                  <path d="M0,78 L13,74 L26,80 L39,68 L52,72 L65,60 L78,64 L91,52 L104,58 L117,46 L130,52 L143,40 L156,47 L169,38 L182,44 L195,33 L208,38 L221,28 L234,34 L247,24 L260,27" fill="none" stroke="#f4543f" stroke-width="1.6"/>
+                </svg>
+              </div>
+              <div class="d-periods"><span class="on">日内</span><span>1时</span><span>日</span><span>周</span><span>月</span></div>
+            </div>
+            <div class="d-right">
+              <div class="facts">
+                <div class="fact"><span>今开</span><b>3,654.39</b></div>
+                <div class="fact"><span>最高</span><b>3,704.27</b></div>
+                <div class="fact"><span>最低</span><b>3,608.49</b></div>
+                <div class="fact"><span>参考</span><b>3,654.15</b></div>
+                <div class="fact"><span>买</span><b>3,644.02</b></div>
+                <div class="fact"><span>卖</span><b>3,644.37</b></div>
+              </div>
+              <div class="freshness"><span class="dot"></span><b>本地观测</b><span>· 12 秒前 · 未验证</span></div>
+              <div class="d-alerts">
+                <header><b>2 条未读</b><span>09:38</span></header>
+                <p>沪铜低于 91,800 · 触发价 91,660</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win-block">
+        <div class="win-label"><b>B</b><span>1040×680 · 图表主位</span></div>
+        <div class="win win-b">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">行情监控 · 专业视图</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <span class="icon-btn">⚙</span>
+              <div class="modes"><span>A</span><span>D</span><span class="on">B</span></div>
+            </div>
+          </div>
+          <div class="body b-body">
+            <div class="b-chart">
+              <div class="b-chart-head">
+                <b>现货黄金</b><span>XAU/USD · USD/金衡盎司</span>
+                <span class="chg up">+10.02 (+0.28%)</span>
+              </div>
+              <div class="b-chart-body">
+                <svg viewBox="0 0 520 300" preserveAspectRatio="none" role="img" aria-label="黄金走势示意">
+                  <defs>
+                    <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#f4543f" stop-opacity="0.22"/>
+                      <stop offset="100%" stop-color="#f4543f" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <g stroke="rgba(255,255,255,0.055)" stroke-width="1">
+                    <line x1="0" y1="40" x2="520" y2="40"/><line x1="0" y1="95" x2="520" y2="95"/>
+                    <line x1="0" y1="150" x2="520" y2="150"/><line x1="0" y1="205" x2="520" y2="205"/>
+                    <line x1="0" y1="260" x2="520" y2="260"/>
+                  </g>
+                  <path d="M0,214 L26,206 L52,222 L78,196 L104,208 L130,178 L156,190 L182,158 L208,172 L234,140 L260,154 L286,124 L312,140 L338,110 L364,126 L390,96 L416,112 L442,84 L468,100 L494,70 L520,78 L520,300 L0,300 Z" fill="url(#g2)"/>
+                  <path d="M0,214 L26,206 L52,222 L78,196 L104,208 L130,178 L156,190 L182,158 L208,172 L234,140 L260,154 L286,124 L312,140 L338,110 L364,126 L390,96 L416,112 L442,84 L468,100 L494,70 L520,78" fill="none" stroke="#f4543f" stroke-width="1.7"/>
+                </svg>
+              </div>
+              <div class="b-facts">
+                <div class="fact"><span>今开</span><b>3,654.39</b></div>
+                <div class="fact"><span>最高</span><b>3,704.27</b></div>
+                <div class="fact"><span>最低</span><b>3,608.49</b></div>
+                <div class="fact"><span>参考（昨收）</span><b>3,654.15</b></div>
+              </div>
+            </div>
+            <div class="b-side">
+              <div class="b-table-head"><b>专业视图</b><span>币种/单位按行标注</span></div>
+              <div class="pro">
+                <div class="pro__head"><span>品种</span><span>最新</span><span>涨跌</span><span>量</span></div>
+                <div class="pro__row is-active">
+                  <div class="pro__name"><b>现货黄金</b><i>XAU/USD</i><span class="pro__unit">USD/oz</span></div>
+                  <span class="pro__num strong">3,644.02</span><span class="pro__num up">+0.28%</span><span class="pro__num">—</span>
+                </div>
+                <div class="pro__row">
+                  <div class="pro__name"><b>沪铜连续</b><i>CU0</i><span class="pro__unit">CNY/t</span></div>
+                  <span class="pro__num strong">91,660</span><span class="pro__num down">-0.62%</span><span class="pro__num">199,136</span>
+                </div>
+                <div class="pro__row">
+                  <div class="pro__name"><b>美元/人民币</b><i>USD/CNY</i><span class="pro__unit">1美元</span></div>
+                  <span class="pro__num strong">7.1000</span><span class="pro__num flat">-0.03%</span><span class="pro__num">—</span>
+                </div>
+                <div class="pro__row">
+                  <div class="pro__name"><b>美元/离岸</b><i>USD/CNH</i><span class="pro__unit">1美元</span></div>
+                  <span class="pro__num strong">7.1200</span><span class="pro__num up">+0.01%</span><span class="pro__num">—</span>
+                </div>
+                <div class="pro__row">
+                  <div class="pro__name"><b>布伦特原油</b><i>BRENT</i><span class="pro__unit">USD/bbl</span></div>
+                  <span class="pro__num strong">78.42</span><span class="pro__num up">+0.41%</span><span class="pro__num">—</span>
+                </div>
+              </div>
+              <div class="b-alerts">
+                <header><b>触发记录</b><span>全部标为已读</span></header>
+                <div class="event"><span class="dot"></span><time>09:38</time><span>沪铜 · 低于 91,800 · 91,660</span></div>
+                <div class="event"><span class="dot"></span><time>09:12</time><span>黄金 · 高于 3,640 · 3,644.02</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ direction 2 -->
+  <section class="direction d2" id="dir-2" role="tabpanel">
+    <div class="dir-head">
+      <div>
+        <h2>方向 2 · 终端</h2>
+        <p>
+          更像一块行情终端：直角、虚线分隔、等宽字为主，顶部用大写小字标状态。
+          信息密度最高，一屏能看到更多品种和量；代价是“轻”和“松弛感”减少，
+          长时间盯着会偏硬。适合把窗口当工作台、同时盯多个品种。
+        </p>
+      </div>
+      <span class="dir-tag">高密度 · 工具感</span>
+    </div>
+
+    <div class="windows">
+      <div class="win-block">
+        <div class="win-label"><b>A</b><span>380×280 · 5 行</span></div>
+        <div class="win win-a">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">BTMM · A</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <div class="modes"><span class="on">A</span><span>D</span><span>B</span></div>
+            </div>
+          </div>
+          <div class="body">
+            <div class="a-pulse"><span class="dot"></span><em>LIVE</em><span>·</span><span>12S</span><span style="margin-left:auto">09:41:07</span></div>
+            <div class="rows">
+              <div class="row"><div class="row__name"><b>XAU/USD</b><span>现货黄金 · USD/oz</span></div><div class="row__price">3,644.02</div><div class="row__chg up">+0.28%</div></div>
+              <div class="row"><div class="row__name"><b>CU0</b><span>沪铜连续 · CNY/t</span></div><div class="row__price">91,660</div><div class="row__chg down">-0.62%</div></div>
+              <div class="row"><div class="row__name"><b>USD/CNY</b><span>在岸 · 1美元</span></div><div class="row__price">7.1000</div><div class="row__chg flat">-0.03%</div></div>
+              <div class="row"><div class="row__name"><b>USD/CNH</b><span>离岸 · 1美元</span></div><div class="row__price">7.1200</div><div class="row__chg up">+0.01%</div></div>
+              <div class="row"><div class="row__name"><b>BRENT</b><span>布伦特 · USD/bbl</span></div><div class="row__price">78.42</div><div class="row__chg up">+0.41%</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win-block">
+        <div class="win-label"><b>D</b><span>460×340 · 上下分栏</span></div>
+        <div class="win win-d">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">BTMM · CU0</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <div class="modes"><span>A</span><span class="on">D</span><span>B</span></div>
+            </div>
+          </div>
+          <div class="body d-body">
+            <div class="d-left">
+              <div class="d-head"><b>CU0</b><span>沪铜连续 · CNY/t · 期货</span></div>
+              <div class="d-last"><strong>91,660</strong><em class="down">-580 (-0.62%)</em></div>
+              <div class="chart">
+                <svg viewBox="0 0 260 110" preserveAspectRatio="none" role="img" aria-label="沪铜走势示意">
+                  <defs>
+                    <linearGradient id="g3" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#35c496" stop-opacity="0.24"/>
+                      <stop offset="100%" stop-color="#35c496" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
+                    <line x1="0" y1="24" x2="260" y2="24"/><line x1="0" y1="58" x2="260" y2="58"/><line x1="0" y1="92" x2="260" y2="92"/>
+                  </g>
+                  <path d="M0,30 L13,36 L26,32 L39,42 L52,38 L65,48 L78,44 L91,54 L104,50 L117,60 L130,56 L143,66 L156,62 L169,72 L182,68 L195,78 L208,74 L221,84 L234,80 L247,88 L260,86 L260,110 L0,110 Z" fill="url(#g3)"/>
+                  <path d="M0,30 L13,36 L26,32 L39,42 L52,38 L65,48 L78,44 L91,54 L104,50 L117,60 L130,56 L143,66 L156,62 L169,72 L182,68 L195,78 L208,74 L221,84 L234,80 L247,88 L260,86" fill="none" stroke="#35c496" stroke-width="1.6"/>
+                </svg>
+              </div>
+              <div class="d-periods"><span class="on">日内</span><span>1时</span><span>日</span><span>周</span><span>月</span><span style="margin-left:auto">本地区间</span></div>
+            </div>
+            <div class="d-right">
+              <div class="facts">
+                <div class="fact"><span>今开</span><b>91,800</b></div>
+                <div class="fact"><span>最高</span><b>91,950</b></div>
+                <div class="fact"><span>最低</span><b>91,250</b></div>
+                <div class="fact"><span>昨结算</span><b>92,380</b></div>
+                <div class="fact"><span>买</span><b>91,660</b></div>
+                <div class="fact"><span>卖</span><b>91,670</b></div>
+              </div>
+              <div class="freshness"><span class="dot"></span><b>LIVE</b><span>· 12s · 未验证来源</span></div>
+              <div class="d-alerts">
+                <header><b>UNREAD 2</b><span>09:38</span></header>
+                <p>低于 91,800 触发 · 91,660 · 系统通知受限，仅窗口内提示</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win-block">
+        <div class="win-label"><b>B</b><span>1040×680 · 三栏</span></div>
+        <div class="win win-b">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">BTMM · B</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <span class="icon-btn">⚙</span>
+              <div class="modes"><span>A</span><span>D</span><span class="on">B</span></div>
+            </div>
+          </div>
+          <div class="body b-body" style="grid-template-columns: 1.2fr 0.9fr 0.7fr;">
+            <div class="b-chart">
+              <div class="b-chart-head"><b>CU0</b><span>沪铜连续 · CNY/t</span><span class="chg down">-0.62%</span></div>
+              <div class="b-chart-body">
+                <svg viewBox="0 0 420 300" preserveAspectRatio="none" role="img" aria-label="沪铜走势示意">
+                  <defs>
+                    <linearGradient id="g4" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#35c496" stop-opacity="0.2"/>
+                      <stop offset="100%" stop-color="#35c496" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <g stroke="rgba(255,255,255,0.055)" stroke-width="1">
+                    <line x1="0" y1="50" x2="420" y2="50"/><line x1="0" y1="115" x2="420" y2="115"/>
+                    <line x1="0" y1="180" x2="420" y2="180"/><line x1="0" y1="245" x2="420" y2="245"/>
+                  </g>
+                  <path d="M0,70 L21,82 L42,74 L63,96 L84,88 L105,110 L126,102 L147,124 L168,116 L189,138 L210,130 L231,152 L252,144 L273,166 L294,158 L315,180 L336,172 L357,194 L378,186 L399,208 L420,202 L420,300 L0,300 Z" fill="url(#g4)"/>
+                  <path d="M0,70 L21,82 L42,74 L63,96 L84,88 L105,110 L126,102 L147,124 L168,116 L189,138 L210,130 L231,152 L252,144 L273,166 L294,158 L315,180 L336,172 L357,194 L378,186 L399,208 L420,202" fill="none" stroke="#35c496" stroke-width="1.7"/>
+                </svg>
+              </div>
+              <div class="b-facts">
+                <div class="fact"><span>今开</span><b>91,800</b></div>
+                <div class="fact"><span>最高</span><b>91,950</b></div>
+                <div class="fact"><span>最低</span><b>91,250</b></div>
+                <div class="fact"><span>昨结算</span><b>92,380</b></div>
+              </div>
+            </div>
+            <div class="b-side">
+              <div class="b-table-head"><b>行情矩阵</b><span>逐行单位</span></div>
+              <div class="pro">
+                <div class="pro__head"><span>品种</span><span>最新</span><span>涨跌</span><span>量</span></div>
+                <div class="pro__row is-active"><div class="pro__name"><b>沪铜连续</b><i>CU0</i><span class="pro__unit">CNY/t</span></div><span class="pro__num strong">91,660</span><span class="pro__num down">-0.62%</span><span class="pro__num">199,136</span></div>
+                <div class="pro__row"><div class="pro__name"><b>沪铝连续</b><i>AL0</i><span class="pro__unit">CNY/t</span></div><span class="pro__num strong">20,480</span><span class="pro__num up">+0.34%</span><span class="pro__num">88,420</span></div>
+                <div class="pro__row"><div class="pro__name"><b>沪锌连续</b><i>ZN0</i><span class="pro__unit">CNY/t</span></div><span class="pro__num strong">23,115</span><span class="pro__num down">-0.18%</span><span class="pro__num">41,200</span></div>
+                <div class="pro__row"><div class="pro__name"><b>现货黄金</b><i>XAU/USD</i><span class="pro__unit">USD/oz</span></div><span class="pro__num strong">3,644.02</span><span class="pro__num up">+0.28%</span><span class="pro__num">—</span></div>
+                <div class="pro__row"><div class="pro__name"><b>布伦特原油</b><i>BRENT</i><span class="pro__unit">USD/bbl</span></div><span class="pro__num strong">78.42</span><span class="pro__num up">+0.41%</span><span class="pro__num">—</span></div>
+              </div>
+            </div>
+            <div class="b-side" style="border-left:1px solid var(--hairline)">
+              <div class="b-table-head"><b>预警</b><span>2</span></div>
+              <div class="b-alerts" style="border-top:0">
+                <div class="event"><span class="dot"></span><time>09:38</time><span>CU0 低于 91,800</span></div>
+                <div class="event"><span class="dot"></span><time>09:12</time><span>XAU 高于 3,640</span></div>
+                <div class="event" style="opacity:.55"><time>08:47</time><span>AL0 高于 20,500（已读）</span></div>
+              </div>
+              <div class="freshness" style="margin-top:auto"><span class="dot"></span><b>数据源</b><span>· 新浪财经 · 90s TTL</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ direction 3 -->
+  <section class="direction d3" id="dir-3" role="tabpanel">
+    <div class="dir-head">
+      <div>
+        <h2>方向 3 · 卡片</h2>
+        <p>
+          每个品种是一张小卡：名称、价格、涨跌和一条迷你走势，A 模式 2×2 滚动。
+          详情变成一张大卡，宽窗把图表卡与表格卡上下叠放。
+          最“轻”、最容易一眼分辨，但同样面积能显示的品种少于前两个方向。
+        </p>
+      </div>
+      <span class="dir-tag">轻 · 每品种一张卡</span>
+    </div>
+
+    <div class="windows">
+      <div class="win-block">
+        <div class="win-label"><b>A</b><span>380×280 · 2×2 卡片</span></div>
+        <div class="win win-a">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">行情监控</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <div class="modes"><span class="on">A</span><span>D</span><span>B</span></div>
+            </div>
+          </div>
+          <div class="body">
+            <div class="a-pulse"><span class="dot"></span><em>自选</em><span>·</span><span>12 秒前</span><span style="margin-left:auto">4 项</span></div>
+            <div class="a-cards">
+              <div class="a-card">
+                <div class="name"><b>现货黄金</b><span>XAU/USD</span></div>
+                <div class="num"><strong>3,644.02</strong><em class="up">+0.28%</em></div>
+                <div class="spark"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0,11 L10,9 L20,12 L30,8 L40,10 L50,6 L60,8 L70,4 L80,6 L90,3 L100,4" fill="none" stroke="#f4543f" stroke-width="1"/></svg></div>
+              </div>
+              <div class="a-card">
+                <div class="name"><b>沪铜连续</b><span>CU0</span></div>
+                <div class="num"><strong>91,660</strong><em class="down">-0.62%</em></div>
+                <div class="spark"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0,3 L10,5 L20,4 L30,7 L40,6 L50,9 L60,8 L70,11 L80,10 L90,12 L100,11" fill="none" stroke="#35c496" stroke-width="1"/></svg></div>
+              </div>
+              <div class="a-card">
+                <div class="name"><b>美元/人民币</b><span>USD/CNY</span></div>
+                <div class="num"><strong>7.1000</strong><em class="flat">-0.03%</em></div>
+                <div class="spark"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0,7 L10,7 L20,8 L30,7 L40,7 L50,8 L60,7 L70,7 L80,8 L90,7 L100,7" fill="none" stroke="#8b8477" stroke-width="1"/></svg></div>
+              </div>
+              <div class="a-card">
+                <div class="name"><b>布伦特原油</b><span>BRENT</span></div>
+                <div class="num"><strong>78.42</strong><em class="up">+0.41%</em></div>
+                <div class="spark"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0,10 L10,9 L20,10 L30,8 L40,9 L50,7 L60,8 L70,6 L80,7 L90,5 L100,5" fill="none" stroke="#f4543f" stroke-width="1"/></svg></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win-block">
+        <div class="win-label"><b>D</b><span>460×340 · 大卡</span></div>
+        <div class="win win-d">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">现货黄金</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <div class="modes"><span>A</span><span class="on">D</span><span>B</span></div>
+            </div>
+          </div>
+          <div class="body d-body">
+            <div class="d-left">
+              <div class="d-head"><b>XAU/USD</b><span>USD/金衡盎司</span></div>
+              <div class="d-last"><strong>3,644.02</strong><em class="up">+0.28%</em></div>
+              <div class="chart">
+                <svg viewBox="0 0 260 110" preserveAspectRatio="none" role="img" aria-label="黄金走势示意">
+                  <defs>
+                    <linearGradient id="g5" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#f4543f" stop-opacity="0.24"/>
+                      <stop offset="100%" stop-color="#f4543f" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M0,80 L14,76 L28,82 L42,70 L56,74 L70,62 L84,66 L98,54 L112,60 L126,48 L140,54 L154,42 L168,48 L182,36 L196,42 L210,30 L224,36 L238,26 L252,32 L260,28 L260,110 L0,110 Z" fill="url(#g5)"/>
+                  <path d="M0,80 L14,76 L28,82 L42,70 L56,74 L70,62 L84,66 L98,54 L112,60 L126,48 L140,54 L154,42 L168,48 L182,36 L196,42 L210,30 L224,36 L238,26 L252,32 L260,28" fill="none" stroke="#f4543f" stroke-width="1.6"/>
+                </svg>
+              </div>
+              <div class="d-periods"><span class="on">日内</span><span>1时</span><span>日</span><span>周</span><span>月</span></div>
+            </div>
+            <div class="d-right">
+              <div class="facts">
+                <div class="fact"><span>今开</span><b>3,654.39</b></div>
+                <div class="fact"><span>最高</span><b>3,704.27</b></div>
+                <div class="fact"><span>最低</span><b>3,608.49</b></div>
+                <div class="fact"><span>参考</span><b>3,654.15</b></div>
+              </div>
+              <div class="freshness"><span class="dot"></span><b>12 秒前</b><span>· 未验证</span></div>
+              <div class="d-alerts">
+                <header><b>2 条未读</b><span>09:38</span></header>
+                <p>沪铜低于 91,800 · 91,660</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win-block">
+        <div class="win-label"><b>B</b><span>1040×680 · 图表卡 + 表格卡</span></div>
+        <div class="win win-b">
+          <div class="bar">
+            <div class="bar__brand"><span class="bar__mark">BT</span><span class="bar__name">行情监控 · 专业视图</span></div>
+            <div class="bar__actions">
+              <span class="icon-btn">↻</span>
+              <span class="icon-btn is-active">⚑<span class="badge">2</span></span>
+              <span class="icon-btn">⚙</span>
+              <div class="modes"><span>A</span><span>D</span><span class="on">B</span></div>
+            </div>
+          </div>
+          <div class="body b-body">
+            <div class="b-chart">
+              <div class="b-chart-head"><b>现货黄金</b><span>XAU/USD · USD/金衡盎司</span><span class="chg up">+0.28%</span></div>
+              <div class="b-chart-body">
+                <svg viewBox="0 0 620 250" preserveAspectRatio="none" role="img" aria-label="黄金走势示意">
+                  <defs>
+                    <linearGradient id="g6" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#f4543f" stop-opacity="0.2"/>
+                      <stop offset="100%" stop-color="#f4543f" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <g stroke="rgba(255,255,255,0.055)" stroke-width="1">
+                    <line x1="0" y1="40" x2="620" y2="40"/><line x1="0" y1="95" x2="620" y2="95"/>
+                    <line x1="0" y1="150" x2="620" y2="150"/><line x1="0" y1="205" x2="620" y2="205"/>
+                  </g>
+                  <path d="M0,190 L31,182 L62,196 L93,172 L124,184 L155,158 L186,170 L217,144 L248,156 L279,130 L310,142 L341,116 L372,128 L403,102 L434,114 L465,88 L496,100 L527,74 L558,86 L589,60 L620,68 L620,250 L0,250 Z" fill="url(#g6)"/>
+                  <path d="M0,190 L31,182 L62,196 L93,172 L124,184 L155,158 L186,170 L217,144 L248,156 L279,130 L310,142 L341,116 L372,128 L403,102 L434,114 L465,88 L496,100 L527,74 L558,86 L589,60 L620,68" fill="none" stroke="#f4543f" stroke-width="1.8"/>
+                </svg>
+              </div>
+            </div>
+            <div class="b-side d3-side">
+              <div class="d3-side__table">
+                <div class="b-table-head"><b>行情矩阵</b><span>币种/单位按行标注</span></div>
+                <div class="pro">
+                  <div class="pro__head"><span>品种</span><span>最新</span><span>涨跌</span><span>量</span></div>
+                  <div class="pro__row is-active"><div class="pro__name"><b>现货黄金</b><i>XAU/USD</i><span class="pro__unit">USD/oz</span></div><span class="pro__num strong">3,644.02</span><span class="pro__num up">+0.28%</span><span class="pro__num">—</span></div>
+                  <div class="pro__row"><div class="pro__name"><b>沪铜连续</b><i>CU0</i><span class="pro__unit">CNY/t</span></div><span class="pro__num strong">91,660</span><span class="pro__num down">-0.62%</span><span class="pro__num">199,136</span></div>
+                  <div class="pro__row"><div class="pro__name"><b>美元/人民币</b><i>USD/CNY</i><span class="pro__unit">1美元</span></div><span class="pro__num strong">7.1000</span><span class="pro__num flat">-0.03%</span><span class="pro__num">—</span></div>
+                  <div class="pro__row"><div class="pro__name"><b>布伦特原油</b><i>BRENT</i><span class="pro__unit">USD/bbl</span></div><span class="pro__num strong">78.42</span><span class="pro__num up">+0.41%</span><span class="pro__num">—</span></div>
+                  <div class="pro__row"><div class="pro__name"><b>PP 拉丝</b><i>PP</i><span class="pro__unit">CNY/t</span></div><span class="pro__num strong">7,420</span><span class="pro__num flat">0.00%</span><span class="pro__num">3,180</span></div>
+                </div>
+              </div>
+              <div class="b-alerts">
+                <header><b>触发记录</b><span>全部标为已读</span></header>
+                <div class="event"><span class="dot"></span><time>09:38</time><span>沪铜 · 低于 91,800 · 91,660</span></div>
+                <div class="event"><span class="dot"></span><time>09:12</time><span>黄金 · 高于 3,640 · 3,644.02</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="notes">
+    <b>怎么选</b>
+    <ul>
+      <li>回复「方向 1 / 2 / 3」，或指出要混搭的部分（例如「方向 1 的 A + 方向 3 的 D」）。</li>
+      <li>预览中的价格、涨跌、预警都是<b>示例数据</b>，不是真实行情；正式实现全部接现有数据层。</li>
+      <li>三个方向共用：黑金玻璃材质、红涨绿跌、金色只做选中/品牌、A 不自动轮播、未读角标不抢焦点、不上声。</li>
+      <li>选定后才会改 `src`；本轮只新增 `docs/layout-preview/`，没有动生产代码。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  const tabs = [...document.querySelectorAll('.tab')];
+  const sections = [...document.querySelectorAll('.direction')];
+
+  function select(dir) {
+    tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.dir === dir)));
+    sections.forEach((section) => section.classList.toggle('is-active', section.id === `dir-${dir}`));
+    history.replaceState(null, '', `#dir-${dir}`);
+  }
+
+  tabs.forEach((tab) => tab.addEventListener('click', () => select(tab.dataset.dir)));
+
+  const initial = location.hash.match(/^#dir-([123])$/);
+  if (initial) {
+    select(initial[1]);
+    // hash navigation would otherwise scroll the section into view and hide the
+    // intro; a preview should open at the top.
+    requestAnimationFrame(() => window.scrollTo(0, 0));
+  }
+</script>
+</body>
+</html>
