@@ -44,9 +44,10 @@ for (const file of [installer, signature]) {
   }
 }
 
-// The asset keeps its display name; the download URL must percent-encode spaces.
-const asset = `${prefix}.exe`;
-const url = `https://github.com/${repo}/releases/download/${tag}/${asset.replace(/ /g, "%20")}`;
+// GitHub rewrites spaces in uploaded asset names to dots, so the manifest must
+// point at the sanitised name or the download will 404.
+const asset = `${prefix}.exe`.replace(/ /g, ".");
+const url = `https://github.com/${repo}/releases/download/${tag}/${asset}`;
 
 const manifest = {
   version,

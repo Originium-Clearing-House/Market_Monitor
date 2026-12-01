@@ -61,10 +61,17 @@ node tools\make-latest-json.mjs --version 1.3.0 --tag v1.3.0 --notes "本次更�
 1. 改版本号（`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 三处一致）。
 2. 构建（见上）。
 3. 在 GitHub 创建 Release（tag 例如 `v1.3.0`），上传：
-   - `BT Market Monitor_1.3.0_x64-setup.exe`（给新用户）
-   - `BT Market Monitor_1.3.0_x64-setup.nsis.zip`
-   - `BT Market Monitor_1.3.0_x64-setup.nsis.zip.sig`
-   - `latest.json`（`url` 指向 `.nsis.zip` 的 Release 下载地址）
+   - `BT.Market.Monitor_1.3.0_x64-setup.exe`（给新用户，也是更新包本体）
+   - `BT.Market.Monitor_1.3.0_x64-setup.exe.sig`
+   - `latest.json`（`url` 指向上面的 exe）
+
+   GitHub 会把上传文件名里的空格替换成点号，`tools/make-latest-json.mjs` 与
+   `tools/publish-release.ps1` 都按点号名生成/上传，保证清单里的 URL 与实际资产一致。
+   也可以一步完成：
+
+   ```powershell
+   pwsh tools\publish-release.ps1 -Version 1.3.0 -Notes "本次更新说明"
+   ```
 4. 已安装用户下次启动会在设置里看到更新。
 
 ## 安全边界
