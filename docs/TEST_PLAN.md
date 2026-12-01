@@ -149,8 +149,11 @@
 | 10.8 | D 模式截图 | 通过 | `v5-d-dark.png`（14 行 + 状态点 + 双向条 + 40% 背景） |
 | 10.9 | 小窗面板全屏 | 通过 | A 模式下面板 `width:380px`（= 窗口宽）、`height:280`、返回按钮 `display:flex`；`v5-panel-dark.png` |
 | 10.10 | 浅色主题截图 | 通过 | `v5-a-light.png`、`v5-b-pro-light.png`；切回黑金后 `dataset.theme=dark` |
-| 10.11 | 专业视图记忆 | 通过 | 重开应用后 `localStorage.btmm.proView=1`，进入 B 即显示表格 |
+| 10.11 | 专业视图记忆 | 通过 | 安装版重启后 `localStorage.btmm.proView=1`，进 B 模式**未点击即显示 14 行表格** |
+| 10.12 | 备份恢复接受旧版本（本轮修复点） | 通过 | 用 1.0.0 时期备份（`schemaVersion=0001`、210 行）恢复：toast「已校验并暂存」；重启日志 `restored database from staged backup` → `applied schema migration 0002`；恢复后 `schema_migrations=['0001','0002']`、quotes 223（210 + 新采集），界面正常 |
+| 10.13 | 恢复前的原库被保留 | 通过 | 日志 `previous kept at ...btmm-pre-restore-20261201-084739.db`（3,465,216 字节） |
+| 10.14 | 测试后数据还原 | 通过 | 用恢复前副本覆盖回 `btmm.db*`，quotes 回到 7,986 行、`0001/0002` 均在；临时 pre-restore 文件已清理 |
 
-> 与记录不符的即视为失败：本节所有截图来自**安装后的 release 构建**（`http://tauri.localhost/`），不是 dev 服务器。
+> 10.12–10.14 是破坏性测试：先把 `btmm.db`（含 `-wal`/`-shm`）复制到临时目录，测完覆盖还原并校验行数一致。本节所有截图来自**安装后的 release 构建**（`http://tauri.localhost/`），不是 dev 服务器。
 
 
