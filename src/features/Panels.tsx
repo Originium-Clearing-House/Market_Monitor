@@ -240,6 +240,9 @@ export function SettingsPanel() {
               onChange={(next) => patch({ acceptUnverifiedLicense: next })}
             />
           </Field>
+          <button type="button" className="ghost-button" onClick={() => setPanel("categories")}>
+            管理分类与品种
+          </button>
         </Section>
 
         <Section title="历史与备份">

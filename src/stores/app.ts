@@ -15,6 +15,7 @@ import type {
   AppSettings,
   BackupRecord,
   Bootstrap,
+  CompactSpan,
   Diagnostics,
   Instrument,
   NotificationState,
@@ -67,6 +68,8 @@ interface AppStore {
   onboarding: boolean;
   selectedId: string | null;
   timeframe: string;
+  /** A/D sparkline window: all observed samples, last hour, or last day. */
+  compactSpan: CompactSpan;
   refreshing: boolean;
   toast: Toast | null;
 
@@ -75,6 +78,7 @@ interface AppStore {
   setPanel: (panel: PanelKind) => void;
   setSelected: (id: string) => void;
   setTimeframe: (tf: string) => void;
+  setCompactSpan: (span: CompactSpan) => void;
   showToast: (text: string, tone?: Toast["tone"]) => void;
   dismissToast: () => void;
 
@@ -114,6 +118,7 @@ interface AppStore {
 
 let toastSeed = 0;
 let unlisten: (() => void) | null = null;
+const storedSpan = localStorage.getItem("btmm.compactSpan");
 
 function quoteError(error: unknown): string {
   return errorText(error);
@@ -140,6 +145,7 @@ export const useApp = create<AppStore>((set, get) => ({
   onboarding: false,
   selectedId: null,
   timeframe: "tick",
+  compactSpan: storedSpan === "1h" || storedSpan === "1d" ? storedSpan : "tick",
   refreshing: false,
   toast: null,
 
@@ -223,6 +229,11 @@ export const useApp = create<AppStore>((set, get) => ({
   setPanel: (panel) => set({ panel }),
   setSelected: (id) => set({ selectedId: id }),
   setTimeframe: (tf) => set({ timeframe: tf }),
+  setCompactSpan: (span) => {
+    // Cosmetic reading preference, so it never touches the database.
+    localStorage.setItem("btmm.compactSpan", span);
+    set({ compactSpan: span });
+  },
 
   showToast: (text, tone = "info") => {
     const toast: Toast = { id: ++toastSeed, text, tone };

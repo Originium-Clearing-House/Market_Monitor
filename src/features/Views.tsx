@@ -10,7 +10,7 @@ import {
   StatusDot,
 } from "@/components/ui";
 import { api } from "@/services/api";
-import { STATUS_LABEL, TIMEFRAMES, type FxSpread, type Instrument, type QuoteView } from "@/types";
+import { STATUS_LABEL, TIMEFRAMES, type CompactSpan, type FxSpread, type Instrument, type QuoteView } from "@/types";
 
 // The chart (and therefore ECharts) is only needed in B mode, so it loads on
 // demand: A/D users never download the charting bundle.
@@ -26,12 +26,18 @@ function quoteFor(quotes: QuoteView[], id: string): QuoteView | undefined {
  * Session-local price history for the micro sparklines.
  *
  * Fed by the live quote stream only: nothing is replayed from the database and
- * nothing is synthesised, so a cold start legitimately shows no trend yet. The
- * buffer lives at module scope so switching A → B → A keeps the trend.
+ * nothing is synthesised, so a cold start legitimately shows no trend yet. Each
+ * sample keeps its observation time so the card can filter to a window without
+ * pretending the buffer is a historical series.
  */
-const sessionHistory = new Map<string, number[]>();
+interface PriceSample {
+  t: number;
+  v: number;
+}
 
-function usePriceHistory(quotes: QuoteView[]): Record<string, number[]> {
+const sessionHistory = new Map<string, PriceSample[]>();
+
+function usePriceHistory(quotes: QuoteView[]): Record<string, PriceSample[]> {
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -40,9 +46,9 @@ function usePriceHistory(quotes: QuoteView[]): Record<string, number[]> {
       const value = Number(quote.price);
       if (!Number.isFinite(value)) continue;
       const list = sessionHistory.get(quote.instrumentId) ?? [];
-      if (list.length === 0 || list[list.length - 1] !== value) {
-        list.push(value);
-        if (list.length > 24) list.shift();
+      if (list.length === 0 || list[list.length - 1].v !== value) {
+        list.push({ t: Date.now(), v: value });
+        if (list.length > 120) list.shift();
         sessionHistory.set(quote.instrumentId, list);
         changed = true;
       }
@@ -51,13 +57,22 @@ function usePriceHistory(quotes: QuoteView[]): Record<string, number[]> {
   }, [quotes]);
 
   return useMemo(() => {
-    const out: Record<string, number[]> = {};
+    const out: Record<string, PriceSample[]> = {};
     sessionHistory.forEach((values, id) => {
       out[id] = values;
     });
     return out;
     // `version` is the dependency that changes when a new sample lands.
   }, [version]);
+}
+
+/** Values inside the selected observation window; "tick" keeps everything. */
+function historyValues(samples: PriceSample[] | undefined, span: CompactSpan): number[] {
+  if (!samples || samples.length === 0) return [];
+  if (span === "tick") return samples.map((sample) => sample.v);
+  const width = span === "1h" ? 3_600_000 : 86_400_000;
+  const cutoff = Date.now() - width;
+  return samples.filter((sample) => sample.t >= cutoff).map((sample) => sample.v);
 }
 
 /** 199136.000 -> 19.9万; keeps non-numeric source strings untouched. */
@@ -105,6 +120,8 @@ export function CompactView() {
   const refreshQuotes = useApp((s) => s.refreshQuotes);
   const setSelected = useApp((s) => s.setSelected);
   const setMode = useApp((s) => s.setMode);
+  const compactSpan = useApp((s) => s.compactSpan);
+  const setCompactSpan = useApp((s) => s.setCompactSpan);
   const history = usePriceHistory(quotes);
 
   const rows = watchlist
@@ -155,6 +172,18 @@ export function CompactView() {
         <span className="compact__pulse-dot" data-tone={staleCount > 0 ? "warn" : "ok"} aria-hidden />
         <span>{rows.length} 个品种</span>
         <span className="dim">{staleCount > 0 ? `${staleCount} 个数据陈旧` : "数据正常"}</span>
+        <div className="compact__span" role="group" aria-label="走势窗口">
+          {(["tick", "1h", "1d"] as const).map((span) => (
+            <button
+              key={span}
+              type="button"
+              data-active={compactSpan === span}
+              onClick={() => setCompactSpan(span)}
+            >
+              {span === "tick" ? "分时" : span === "1h" ? "1时" : "日"}
+            </button>
+          ))}
+        </div>
         <span className="compact__clock">
           {new Date().toLocaleTimeString("zh-CN", { hour12: false })}
         </span>
@@ -197,7 +226,7 @@ export function CompactView() {
                   )}
                 </span>
                 <Sparkline
-                  values={history[item.instrumentId] ?? []}
+                  values={historyValues(history[item.instrumentId], compactSpan)}
                   width={64}
                   height={16}
                   tone={
@@ -209,9 +238,11 @@ export function CompactView() {
                           ? "down"
                           : "flat"
                   }
-                  title={`${item.displayName}：本次运行内累积 ${
-                    (history[item.instrumentId] ?? []).length
-                  } 个价格点`}
+                  title={`${item.displayName}：本次运行内 ${
+                    historyValues(history[item.instrumentId], compactSpan).length
+                  } 个价格点（窗口：${
+                    compactSpan === "tick" ? "全部" : compactSpan === "1h" ? "最近 1 小时" : "最近 24 小时"
+                  }）`}
                 />
               </span>
             </button>
@@ -238,6 +269,7 @@ export function GlassView() {
   const setSelected = useApp((s) => s.setSelected);
   const setPanel = useApp((s) => s.setPanel);
   const unreadAlerts = useApp((s) => s.unreadAlerts);
+  const compactSpan = useApp((s) => s.compactSpan);
   const history = usePriceHistory(quotes);
 
   const rows = watchlist
@@ -267,6 +299,9 @@ export function GlassView() {
           ? "down"
           : "flat";
   const stale = quote?.dataStatus === "STALE" || quote?.dataStatus === "ERROR";
+  const samples = historyValues(history[item.instrumentId], compactSpan);
+  const spanLabel =
+    compactSpan === "tick" ? "全部观察点" : compactSpan === "1h" ? "最近 1 小时" : "最近 24 小时";
 
   return (
     <div className="glass">
@@ -308,25 +343,25 @@ export function GlassView() {
           )}
         </div>
         <div className="glass__hero-chart">
-          {(history[item.instrumentId] ?? []).length < 3 ? (
+          {samples.length < 3 ? (
             <span className="glass__hero-hint">
               本次运行内走势点不足 3 个，采集几次后自动出现
             </span>
           ) : (
             <Sparkline
-              values={history[item.instrumentId] ?? []}
+              values={samples}
               width={392}
               height={112}
               tone={tone}
-              title={`${item.displayName}：本次运行内累积 ${
-                (history[item.instrumentId] ?? []).length
-              } 个价格点（非历史曲线）`}
+              title={`${item.displayName}：${spanLabel}内 ${samples.length} 个价格点（非历史曲线）`}
             />
           )}
         </div>
         <div className="glass__hero-meta">
           <span>{referenceLabel(quote?.referenceType)}：{quote?.referencePrice ?? "—"}</span>
-          <span>{quote ? ageLabel(quote.ageMs) : "未采集"}</span>
+          <span>
+            {spanLabel} · {quote ? ageLabel(quote.ageMs) : "未采集"}
+          </span>
         </div>
       </div>
 
@@ -597,6 +632,13 @@ export function DetailView() {
                 unit={instrument.quoteUnit}
                 change={quote?.changePct ?? null}
                 reference={quote?.referencePrice ?? null}
+                overlay={
+                  instrument.instrumentId === "usdcny"
+                    ? { instrumentId: "usdcnh", label: "离岸 USD/CNH" }
+                    : instrument.instrumentId === "usdcnh"
+                      ? { instrumentId: "usdcny", label: "在岸 USD/CNY" }
+                      : null
+                }
               />
             </Suspense>
             {pro && (

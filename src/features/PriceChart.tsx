@@ -34,6 +34,12 @@ interface Props {
   change?: string | null;
   /** Previous close / settlement, drawn as a gold dashed rule. */
   reference?: string | null;
+  /**
+   * Second series on the same time axis. Used for the onshore/offshore FX pair:
+   * two curves are only comparable when both come from the same local
+   * observation window, so the chart asks for both instead of merging numbers.
+   */
+  overlay?: { instrumentId: string; label: string } | null;
 }
 
 const UP_DARK = "#f4543f";
@@ -74,10 +80,11 @@ interface Rule {
   lineStyle: { color: string; type: "dashed" | [number, number]; width: number; opacity: number };
 }
 
-export function PriceChart({ instrumentId, timeframe, unit, change, reference }: Props) {
+export function PriceChart({ instrumentId, timeframe, unit, change, reference, overlay }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<ECharts | null>(null);
   const [bars, setBars] = useState<Bar[]>([]);
+  const [overlayBars, setOverlayBars] = useState<Bar[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dark, setDark] = useState(
@@ -120,8 +127,12 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
   const load = async () => {
     setLoading(true);
     try {
-      const rows = await api.bars(instrumentId, timeframe);
+      const [rows, overlayRows] = await Promise.all([
+        api.bars(instrumentId, timeframe),
+        overlay ? api.bars(overlay.instrumentId, timeframe) : Promise.resolve([]),
+      ]);
       setBars(rows);
+      setOverlayBars(overlayRows);
       setError(null);
     } catch (err) {
       setError(errorText(err));
@@ -135,9 +146,13 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
     const run = async () => {
       setLoading(true);
       try {
-        const rows = await api.bars(instrumentId, timeframe);
+        const [rows, overlayRows] = await Promise.all([
+          api.bars(instrumentId, timeframe),
+          overlay ? api.bars(overlay.instrumentId, timeframe) : Promise.resolve([]),
+        ]);
         if (!cancelled) {
           setBars(rows);
+          setOverlayBars(overlayRows);
           setError(null);
         }
       } catch (err) {
@@ -152,7 +167,7 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [instrumentId, timeframe]);
+  }, [instrumentId, timeframe, overlay?.instrumentId]);
 
   const option = useMemo<EChartsCoreOption>(() => {
     const isLine = timeframe === "tick";
@@ -179,13 +194,21 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
       splitLine: { show: false },
     } as const;
 
+    // Axis precision follows the observed range: an FX pair moves in the fourth
+    // decimal, and a fixed 2-decimal label printed every tick as "6.65".
+    const priceSpan = bars.length
+      ? Math.max(...bars.map((bar) => Number(bar.high))) -
+        Math.min(...bars.map((bar) => Number(bar.low)))
+      : 0;
+    const priceDp = priceSpan < 0.02 ? 4 : priceSpan < 0.2 ? 3 : 2;
+
     const yAxis = {
       type: "value" as const,
       scale: true,
       axisLabel: {
         color: textColor,
         fontSize: 9,
-        formatter: (value: number) => value.toFixed(2),
+        formatter: (value: number) => value.toFixed(priceDp),
       },
       splitLine: { lineStyle: { color: gridColor, type: "dashed" as const } },
       axisLine: { show: false },
@@ -266,9 +289,68 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
     if (isLine) {
       const points = bars.map((bar) => [bar.timeMs, Number(bar.close)]);
       const last = points.length ? (points[points.length - 1][1] as number) : 0;
+      const overlayPoints = overlayBars.map((bar) => [bar.timeMs, Number(bar.close)]);
+      const series: Record<string, unknown>[] = [
+        {
+          name: "本品种",
+          type: "line",
+          data: points,
+          showSymbol: false,
+          symbol: "circle",
+          symbolSize: 3,
+          lineStyle: { width: 1.5, color: seriesColor, shadowColor: seriesColor, shadowBlur: 8 },
+          itemStyle: { color: seriesColor },
+          areaStyle: overlay
+            ? undefined
+            : {
+                color: {
+                  type: "linear",
+                  x: 0,
+                  y: 0,
+                  x2: 0,
+                  y2: 1,
+                  colorStops: [
+                    { offset: 0, color: rising ? `${up}14` : `${down}14` },
+                    { offset: 1, color: rising ? `${up}00` : `${down}00` },
+                  ],
+                },
+              },
+          markLine,
+          endLabel: {
+            show: points.length > 0,
+            formatter: () => last.toFixed(priceDp),
+            color: seriesColor,
+            fontSize: 10,
+            fontFamily: mono,
+            distance: 6,
+          },
+        },
+      ];
+      if (overlay && overlayPoints.length > 0) {
+        series.push({
+          name: overlay.label,
+          type: "line",
+          data: overlayPoints,
+          showSymbol: false,
+          lineStyle: { width: 1.4, color: GOLD, type: "dashed" },
+          itemStyle: { color: GOLD },
+          // No area fill: two filled curves would muddy which one is which.
+        });
+      }
       return {
         animation: false,
-        grid,
+        grid: { ...grid, top: overlay ? 30 : grid.top },
+        legend: overlay
+          ? {
+              show: true,
+              top: 3,
+              right: 10,
+              itemWidth: 10,
+              itemHeight: 6,
+              textStyle: { color: textColor, fontSize: 9 },
+              data: ["本品种", overlay.label],
+            }
+          : undefined,
         tooltip: {
           ...tooltip,
           valueFormatter: (value: unknown) => `${Number(value).toFixed(4)} ${unit}`,
@@ -279,39 +361,7 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
           axisLabel: { ...baseAxis.axisLabel, formatter: labelFor as never },
         },
         yAxis,
-        series: [
-          {
-            type: "line",
-            data: points,
-            showSymbol: false,
-            symbol: "circle",
-            symbolSize: 3,
-            lineStyle: { width: 1.5, color: seriesColor, shadowColor: seriesColor, shadowBlur: 8 },
-            itemStyle: { color: seriesColor },
-            areaStyle: {
-              color: {
-                type: "linear",
-                x: 0,
-                y: 0,
-                x2: 0,
-                y2: 1,
-                colorStops: [
-                  { offset: 0, color: rising ? `${up}14` : `${down}14` },
-                  { offset: 1, color: rising ? `${up}00` : `${down}00` },
-                ],
-              },
-            },
-            markLine,
-            endLabel: {
-              show: points.length > 0,
-              formatter: () => last.toFixed(2),
-              color: seriesColor,
-              fontSize: 10,
-              fontFamily: mono,
-              distance: 6,
-            },
-          },
-        ],
+        series: series as never,
       };
     }
 

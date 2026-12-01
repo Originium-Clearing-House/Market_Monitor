@@ -242,6 +242,9 @@ export interface NotificationState {
   appEnabled: boolean | null;
 }
 
+/** Observation window for the A/D sparklines (not a historical chart frame). */
+export type CompactSpan = "tick" | "1h" | "1d";
+
 /** Whether each global shortcut actually registered (a conflict is not fatal). */
 export interface HotkeyStatus {
   showHide: string;
