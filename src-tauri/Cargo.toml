@@ -1,6 +1,6 @@
 [package]
 name = "bt-market-monitor"
-version = "1.2.1"
+version = "1.3.0"
 description = "BT Market Monitor - local Windows desktop multi-instrument market monitor"
 authors = ["BT"]
 edition = "2021"
@@ -33,6 +33,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 encoding_rs = "0.8"
 async-trait = "0.1"
 sha2 = "0.10"

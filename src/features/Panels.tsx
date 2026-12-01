@@ -134,6 +134,13 @@ const categoryHints: Record<string, string> = {
 export function SettingsPanel() {
   const settings = useApp((s) => s.settings);
   const saveSettings = useApp((s) => s.saveSettings);
+  const updateState = useApp((s) => s.updateState);
+  const updateVersion = useApp((s) => s.updateVersion);
+  const updateNotes = useApp((s) => s.updateNotes);
+  const updateProgress = useApp((s) => s.updateProgress);
+  const updateError = useApp((s) => s.updateError);
+  const checkUpdate = useApp((s) => s.checkUpdate);
+  const installUpdate = useApp((s) => s.installUpdate);
   const setPanel = useApp((s) => s.setPanel);
   const diagnostics = useApp((s) => s.diagnostics);
   const loadDiagnostics = useApp((s) => s.loadDiagnostics);
@@ -329,6 +336,40 @@ export function SettingsPanel() {
               </div>
             </div>
           )}
+        </Section>
+
+        <Section title="版本更新">
+          <Field label="当前版本">
+            <span className="mono">{diagnostics?.version ?? "—"}</span>
+          </Field>
+          <div className="update-actions">
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={updateState === "checking" || updateState === "downloading"}
+              onClick={() => void checkUpdate()}
+            >
+              {updateState === "checking" ? "检查中…" : "检查更新"}
+            </button>
+            {updateState === "available" && (
+              <button type="button" className="primary-button" onClick={() => void installUpdate()}>
+                下载并安装 {updateVersion}
+              </button>
+            )}
+          </div>
+          {updateState === "latest" && <p className="hint">已是最新版本。</p>}
+          {updateState === "downloading" && (
+            <p className="hint">正在下载更新… {updateProgress}%</p>
+          )}
+          {updateState === "available" && updateNotes && (
+            <p className="hint update-notes">{updateNotes}</p>
+          )}
+          {updateState === "error" && (
+            <p className="hint update-error">检查或安装失败：{updateError}</p>
+          )}
+          <p className="hint">
+            更新包由发布时签名的公钥校验，未通过校验的包不会被安装；下载完成后会自动重启应用。
+          </p>
         </Section>
 
         {diagnostics && (

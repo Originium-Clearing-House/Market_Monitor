@@ -1,7 +1,7 @@
 {
   "name": "bt-market-monitor",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.3.0",
   "type": "module",
   "description": "BT Market Monitor - local Windows desktop multi-instrument market monitor",
   "packageManager": "pnpm@9.12.0",
@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-process": "2",
+    "@tauri-apps/plugin-updater": "2.14.1",
     "echarts": "6.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

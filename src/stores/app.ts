@@ -8,6 +8,7 @@
 
 import { create } from "zustand";
 import { api, errorText, subscribe, type AppError } from "@/services/api";
+import { checkForUpdate, installPendingUpdate } from "@/services/updater";
 import type {
   AlertEvent,
   AlertKind,
@@ -113,6 +114,15 @@ interface AppStore {
   loadUnreadAlerts: () => Promise<void>;
   acknowledgeAlerts: () => Promise<void>;
 
+  /** Self-update state; "available" is informational until the user installs. */
+  updateState: "idle" | "checking" | "latest" | "available" | "downloading" | "error";
+  updateVersion: string | null;
+  updateNotes: string | null;
+  updateProgress: number;
+  updateError: string | null;
+  checkUpdate: (silent?: boolean) => Promise<void>;
+  installUpdate: () => Promise<void>;
+
   exportData: (instrumentIds: string[], fromMs: number, toMs: number, format: "csv" | "xlsx") => Promise<void>;
 }
 
@@ -140,6 +150,11 @@ export const useApp = create<AppStore>((set, get) => ({
   notificationState: null,
   unreadAlerts: 0,
   collector: null,
+  updateState: "idle",
+  updateVersion: null,
+  updateNotes: null,
+  updateProgress: 0,
+  updateError: null,
 
   panel: "none",
   onboarding: false,
@@ -171,6 +186,9 @@ export const useApp = create<AppStore>((set, get) => ({
       void get().loadBackups();
       void get().loadNotificationState();
       void get().loadUnreadAlerts();
+      // A quiet check once per launch: it only populates the settings panel and
+      // never downloads without the user pressing install.
+      window.setTimeout(() => void get().checkUpdate(true), 30_000);
     } catch (error) {
       set({ ready: true, error: quoteError(error) });
     }
@@ -530,6 +548,39 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ unreadAlerts });
     } catch {
       /* count is cosmetic; never break the window over it */
+    }
+  },
+
+  checkUpdate: async (silent = false) => {
+    set({ updateState: "checking", updateError: null });
+    try {
+      const found = await checkForUpdate();
+      if (found) {
+        set({
+          updateState: "available",
+          updateVersion: found.version,
+          updateNotes: found.notes,
+        });
+        if (!silent) get().showToast(`发现新版本 ${found.version}`, "info");
+      } else {
+        set({ updateState: "latest", updateVersion: null, updateNotes: null });
+      }
+    } catch (error) {
+      set({ updateState: "error", updateError: quoteError(error) });
+      if (!silent) get().showToast(`检查更新失败：${quoteError(error)}`, "error");
+    }
+  },
+
+  installUpdate: async () => {
+    set({ updateState: "downloading", updateProgress: 0, updateError: null });
+    try {
+      await installPendingUpdate((percent) => set({ updateProgress: percent }));
+      // installPendingUpdate relaunches on success; reaching here means nothing
+      // was installed, so say so instead of pretending it worked.
+      set({ updateState: "available" });
+    } catch (error) {
+      set({ updateState: "error", updateError: quoteError(error) });
+      get().showToast(`更新失败：${quoteError(error)}`, "error");
     }
   },
 

@@ -183,6 +183,11 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        // Updates are signed and verified against the public key in
+        // tauri.conf.json; the process plugin is only there to relaunch after a
+        // successful install.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_bootstrap,
             commands::complete_first_run,

@@ -3056,6 +3056,25 @@ html[data-theme="light"] .segmented {
   margin-top: 6px;
 }
 
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.update-notes {
+  max-height: 96px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: 9.5px;
+  color: var(--ink-3);
+}
+
+.update-error {
+  color: var(--danger);
+}
+
 
 
 
