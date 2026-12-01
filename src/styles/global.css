@@ -1334,6 +1334,18 @@ input[type="range"] {
   flex: 0 0 auto;
 }
 
+.pro__unit {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--ink-3);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
 .pro__num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

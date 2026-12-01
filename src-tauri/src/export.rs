@@ -29,12 +29,21 @@ fn default_format() -> String {
 }
 
 fn sanitize_cell(text: &str) -> String {
-    let trimmed = text.trim_start();
-    if trimmed.starts_with('=') || trimmed.starts_with('+') || trimmed.starts_with('-') || trimmed.starts_with('@') {
-        format!("'{text}")
-    } else {
-        text.to_string()
+    // Trim leading whitespace (including tab/CR/LF and a stray BOM) before
+    // deciding, because Excel ignores those when it looks for a formula.
+    let trimmed = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if trimmed.is_empty() {
+        return text.to_string();
     }
+    let first = trimmed.chars().next().unwrap_or_default();
+    if matches!(first, '=' | '+' | '-' | '@') {
+        return format!("'{text}");
+    }
+    // A leading control character can also disguise a payload.
+    if text.chars().next().is_some_and(|c| c.is_control()) {
+        return format!("'{text}");
+    }
+    text.to_string()
 }
 
 fn export_dir(app: &AppHandle) -> PathBuf {
@@ -62,10 +71,15 @@ pub fn export(app: &AppHandle, db: &Database, filter: &ExportFilter) -> AppResul
 }
 
 fn write_csv(path: &std::path::Path, rows: &[ExportRow]) -> AppResult<()> {
+    use std::io::Write as _;
+
+    let mut file = std::fs::File::create(path)?;
+    // A real BOM, not just a comment: Excel otherwise guesses the ANSI code page
+    // and mangles every Chinese name.
+    file.write_all(b"\xEF\xBB\xBF")?;
     let mut writer = csv::WriterBuilder::new()
         .has_headers(false)
-        .from_path(path)?;
-    // UTF-8 BOM keeps Excel's Chinese text readable when double-clicked.
+        .from_writer(file);
     writer.write_record([
         "品种名称", "代码", "分类", "价格", "币种", "单位", "报价类型", "地区", "品级",
         "来源", "市场报价时间", "应用获取时间", "数据状态",
@@ -75,16 +89,16 @@ fn write_csv(path: &std::path::Path, rows: &[ExportRow]) -> AppResult<()> {
             sanitize_cell(&row.display_name),
             sanitize_cell(&row.symbol),
             sanitize_cell(&row.category_id),
-            row.price.clone(),
-            row.currency.clone(),
-            row.unit.clone(),
-            row.quote_type.clone(),
-            row.region.clone().unwrap_or_default(),
-            row.grade.clone().unwrap_or_default(),
-            row.source_id.clone(),
+            sanitize_cell(&row.price),
+            sanitize_cell(&row.currency),
+            sanitize_cell(&row.unit),
+            sanitize_cell(&row.quote_type),
+            sanitize_cell(row.region.as_deref().unwrap_or_default()),
+            sanitize_cell(row.grade.as_deref().unwrap_or_default()),
+            sanitize_cell(&row.source_id),
             to_local(row.market_time_ms).format("%Y-%m-%d %H:%M:%S").to_string(),
             to_local(row.fetched_at_ms).format("%Y-%m-%d %H:%M:%S").to_string(),
-            row.data_status.clone(),
+            sanitize_cell(&row.data_status),
         ])?;
     }
     writer.flush()?;
@@ -162,4 +176,50 @@ fn write_xlsx(path: &std::path::Path, rows: &[ExportRow]) -> AppResult<()> {
 
     workbook.save(path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn t19_formula_payloads_are_escaped_in_text_columns() {
+        for payload in [
+            "=1+1",
+            "+1+1",
+            "-1+1",
+            "@SUM(A1:A2)",
+            "\t=1+1",
+            " =1+1",
+            "\u{feff}=1+1",
+            "\r=1+1",
+        ] {
+            let out = sanitize_cell(payload);
+            assert!(
+                out.starts_with('\''),
+                "payload {payload:?} produced {out:?}"
+            );
+        }
+        assert_eq!(sanitize_cell("普通文本"), "普通文本");
+        assert_eq!(sanitize_cell(""), "");
+        // A plain number is left alone.
+        assert_eq!(sanitize_cell("6.6523"), "6.6523");
+    }
+
+    #[test]
+    fn t19_csv_starts_with_a_real_bom() {
+        let dir = std::env::temp_dir().join(format!(
+            "btmm-ds03-export-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("export.csv");
+        write_csv(&path, &[]).expect("csv");
+
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[..3], b"\xEF\xBB\xBF", "Excel needs the BOM bytes");
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.contains("品种名称"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

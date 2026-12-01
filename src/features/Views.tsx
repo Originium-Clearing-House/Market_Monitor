@@ -608,6 +608,12 @@ function ProfessionalTable({
                 {showSymbol(instrument) && (
                   <span className="pro__code">{instrument.symbol}</span>
                 )}
+                <span
+                  className="pro__unit"
+                  title={`${instrument.quoteCurrency} / ${instrument.quoteUnit}`}
+                >
+                  {instrument.quoteCurrency}/{instrument.quoteUnit}
+                </span>
               </span>
               <span className="pro__num pro__num--strong">{priceOrDash(quote?.price)}</span>
               <span className="pro__num">
@@ -628,7 +634,7 @@ function ProfessionalTable({
         )}
       </div>
       <div className="pro__foot">
-        <span>单位：{rows[0]?.instrument.quoteUnit ?? "—"}</span>
+        <span>币种/单位按行标注，不同品种不共享同一单位</span>
         <span className="dim">开/高/低为来源快照当日值；来源未提供时显示 —</span>
       </div>
     </div>

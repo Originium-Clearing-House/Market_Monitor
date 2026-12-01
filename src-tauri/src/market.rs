@@ -128,12 +128,27 @@ pub fn fx_spread(db: &Database, instruments: &[Instrument], window_secs: u64) ->
 
     let diff = (off_row.market_time_ms - on_row.market_time_ms).abs();
     result.time_diff_ms = Some(diff);
-    result.synchronized = diff <= result.window_ms;
 
-    if let (Some(on_p), Some(off_p)) = (as_decimal(&on_row.price), as_decimal(&off_row.price)) {
-        result.spread = Some(format_dec(off_p - on_p, 4));
+    // A spread is only meaningful when both legs are fresh and close in time.
+    // Showing a number across a closed session or a dead feed would present an
+    // arbitrage that does not exist.
+    let now = now_ms();
+    let on_fresh = !is_stale(on_row.market_time_ms, db.freshness_ttl_for(&on_row.source_id)?, now);
+    let off_fresh = !is_stale(
+        off_row.market_time_ms,
+        db.freshness_ttl_for(&off_row.source_id)?,
+        now,
+    );
+    result.synchronized = diff <= result.window_ms && on_fresh && off_fresh;
+
+    if result.synchronized {
+        if let (Some(on_p), Some(off_p)) = (as_decimal(&on_row.price), as_decimal(&off_row.price)) {
+            result.spread = Some(format_dec(off_p - on_p, 4));
+        }
     }
-    result.status = if result.synchronized {
+    result.status = if !on_fresh || !off_fresh {
+        "STALE".into()
+    } else if result.synchronized {
         "SYNCED".into()
     } else {
         "UNSYNCED".into()
@@ -170,6 +185,7 @@ fn format_dec_str(text: &str, scale: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sources::NormalizedQuote;
 
     #[test]
     fn t10_old_unverified_quote_is_stale_on_read() {
@@ -184,6 +200,99 @@ mod tests {
         assert!(!is_stale(now + 1_000, 90, now));
         // TTL is never treated as zero.
         assert!(!is_stale(now - 500, 0, now));
+    }
+
+    fn fx_quote(id: &str, at: i64, price: &str) -> NormalizedQuote {
+        NormalizedQuote {
+            instrument_id: id.into(),
+            source_id: "sina".into(),
+            market_time_ms: at,
+            fetched_at_ms: at,
+            price_text: price.into(),
+            currency: "CNY".into(),
+            unit: "1美元".into(),
+            bid_text: None,
+            ask_text: None,
+            volume_text: None,
+            open_text: None,
+            high_text: None,
+            low_text: None,
+            quote_type: "fx".into(),
+            data_status: "UPDATED_UNVERIFIED".into(),
+            declared_delay_secs: None,
+            raw_hash: format!("fx-{id}-{at}"),
+            raw_payload: None,
+            prev_close_text: None,
+            prev_close_type: None,
+            source_name: None,
+        }
+    }
+
+    fn fx_case(tag: &str) -> (std::path::PathBuf, Database) {
+        let dir = std::env::temp_dir().join(format!("btmm-ds03-{tag}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Database::open(&dir.join("fx.db")).unwrap();
+        (dir, db)
+    }
+
+    #[test]
+    fn t17_fx_spread_requires_both_legs_fresh_and_in_window() {
+        let (dir, db) = fx_case("t17a");
+        let instruments = db.instruments().unwrap();
+        let now = now_ms();
+
+        db.upsert_quote(&fx_quote("usdcny", now, "7.1000")).unwrap();
+        db.upsert_quote(&fx_quote("usdcnh", now - 1_000, "7.1200"))
+            .unwrap();
+        let synced = fx_spread(&db, &instruments, 60).unwrap();
+        assert_eq!(synced.status, "SYNCED");
+        assert_eq!(synced.spread.as_deref(), Some("0.0200"));
+
+        // Outside the window but still fresh: both prices stay visible and the
+        // spread is withheld.
+        let (dir2, db2) = fx_case("t17b");
+        let instruments2 = db2.instruments().unwrap();
+        db2.upsert_quote(&fx_quote("usdcny", now, "7.1000")).unwrap();
+        db2.upsert_quote(&fx_quote("usdcnh", now - 2_000, "7.1200"))
+            .unwrap();
+        let unsynced = fx_spread(&db2, &instruments2, 1).unwrap();
+        assert_eq!(unsynced.status, "UNSYNCED");
+        assert!(unsynced.onshore_price.is_some());
+        assert!(unsynced.offshore_price.is_some());
+        assert!(
+            unsynced.spread.is_none(),
+            "a stale window must not show a spread"
+        );
+
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir2);
+    }
+
+    #[test]
+    fn t17_fx_stale_or_missing_leg_shows_no_spread() {
+        let (dir, db) = fx_case("t17b");
+        let instruments = db.instruments().unwrap();
+        let now = now_ms();
+
+        // One leg is a day old: both timestamps differ, and the row is stale.
+        db.upsert_quote(&fx_quote("usdcny", now, "7.1000")).unwrap();
+        db.upsert_quote(&fx_quote("usdcnh", now - 86_400_000, "7.1200"))
+            .unwrap();
+        let stale = fx_spread(&db, &instruments, 60).unwrap();
+        assert_eq!(stale.status, "STALE");
+        assert!(stale.spread.is_none());
+
+        // Missing leg: unavailable rather than a half-computed number.
+        let (dir2, db2) = fx_case("t17c");
+        let instruments2 = db2.instruments().unwrap();
+        db2.upsert_quote(&fx_quote("usdcny", now, "7.1000")).unwrap();
+        let missing = fx_spread(&db2, &instruments2, 60).unwrap();
+        assert_eq!(missing.status, "UNAVAILABLE");
+        assert!(missing.spread.is_none());
+        assert!(missing.offshore_price.is_none());
+
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(dir2);
     }
 }
 
