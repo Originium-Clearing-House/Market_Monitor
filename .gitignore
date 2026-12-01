@@ -24,12 +24,16 @@ logs/
 _dl/
 _archive/
 _tmp*/
+.agents/
 .env
 .env.*
 *.pem
 *.key
 *.p12
 *.pfx
+
+# Updater signing material must never be committed
+*.key.pub
 
 # Editor / OS noise
 .vscode/
