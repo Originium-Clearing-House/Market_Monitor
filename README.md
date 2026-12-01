@@ -68,6 +68,8 @@ corepack pnpm tauri dev     # 开发
 corepack pnpm tauri build   # 发布
 ```
 
+> Rust 链接需要 MSVC 环境。仓库里的 `tools\*.cmd` 已封装好：`tools\cargo.cmd test --lib`（单测）、`tools\dev.cmd`（开发）、`tools\build.cmd`（发布）。脚本内的 VS 路径是 `VS Build Tools 2026` 默认安装位置，换机器时按需改一行。
+
 | 文件 | 位置 |
 |---|---|
 | 数据库 | `%APPDATA%\com.bt.marketmonitor\btmm.db`（WAL） |

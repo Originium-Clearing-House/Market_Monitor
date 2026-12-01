@@ -1239,6 +1239,11 @@ input[type="range"] {
   border-top: 1px solid var(--gold-line);
   background: var(--glass-tint);
   border-radius: 0 0 var(--r-md) var(--r-md);
+  /* Below ~700 px of content width the nine columns no longer fit; the whole
+   * table (header included) scrolls sideways so the header can never drift
+   * away from its columns. */
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .pro__head,
@@ -1249,6 +1254,7 @@ input[type="range"] {
   align-items: center;
   gap: 4px;
   padding: 0 8px;
+  min-width: 660px;
 }
 
 .pro__head {
@@ -1268,7 +1274,9 @@ input[type="range"] {
 .pro__body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  min-width: 660px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .pro__row {
@@ -1358,6 +1366,7 @@ input[type="range"] {
   justify-content: space-between;
   gap: 8px;
   flex: 0 0 auto;
+  min-width: 660px;
   padding: 3px 8px;
   font-size: 9px;
   color: var(--ink-3);

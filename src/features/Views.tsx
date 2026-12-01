@@ -343,10 +343,9 @@ export function DetailView() {
   // it is persisted locally so it never touches the database or the exporter.
   const [pro, setPro] = useState(() => localStorage.getItem("btmm.proView") === "1");
   const togglePro = () => {
-    setPro((current) => {
-      localStorage.setItem("btmm.proView", current ? "0" : "1");
-      return !current;
-    });
+    const next = !pro;
+    localStorage.setItem("btmm.proView", next ? "1" : "0");
+    setPro(next);
   };
 
   const proRows = useMemo(() => {
