@@ -280,6 +280,22 @@ pub fn create_alert_rule(
 }
 
 #[tauri::command]
+pub fn update_alert_rule(
+    state: State<'_, AppState>,
+    rule_id: String,
+    kind: String,
+    threshold: String,
+    note: Option<String>,
+) -> AppResult<Vec<AlertRule>> {
+    alerts::validate_rule(&kind, &threshold)
+        .map_err(|message| coded("INVALID_ALERT_RULE", message))?;
+    state
+        .db
+        .update_alert_rule(&rule_id, &kind, &threshold, note.as_deref())?;
+    state.db.alert_rules(None)
+}
+
+#[tauri::command]
 pub fn set_alert_enabled(
     state: State<'_, AppState>,
     rule_id: String,

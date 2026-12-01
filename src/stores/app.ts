@@ -89,6 +89,7 @@ interface AppStore {
   saveSettings: (patch: AppSettings) => Promise<void>;
   toggleCategory: (categoryId: string, enabled: boolean) => Promise<void>;
   toggleInstrument: (instrumentId: string, enabled: boolean) => Promise<void>;
+  setRetention: (instrumentId: string, days: number | null) => Promise<void>;
 
   addWatch: (id: string) => Promise<void>;
   removeWatch: (id: string) => Promise<void>;
@@ -96,6 +97,7 @@ interface AppStore {
 
   loadAlerts: () => Promise<void>;
   createAlert: (instrumentId: string, kind: AlertKind, threshold: string, note?: string) => Promise<boolean>;
+  updateAlert: (ruleId: string, kind: AlertKind, threshold: string, note?: string) => Promise<boolean>;
   toggleAlert: (ruleId: string, enabled: boolean) => Promise<void>;
   deleteAlert: (ruleId: string) => Promise<void>;
 
@@ -367,6 +369,19 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
 
+  setRetention: async (instrumentId, days) => {
+    try {
+      const instruments = await api.setInstrumentRetention(instrumentId, days);
+      set({ instruments });
+      get().showToast(
+        days === null ? "已改为按分类默认保留" : `该品种保留 ${days} 天`,
+        "success"
+      );
+    } catch (error) {
+      get().showToast(`保留期限设置失败：${quoteError(error)}`, "error");
+    }
+  },
+
   addWatch: async (id) => {
     const next = [...get().watchlist.filter((x) => x !== id), id];
     try {
@@ -418,6 +433,18 @@ export const useApp = create<AppStore>((set, get) => ({
       return true;
     } catch (error) {
       get().showToast(`创建预警失败：${quoteError(error)}`, "error");
+      return false;
+    }
+  },
+
+  updateAlert: async (ruleId, kind, threshold, note) => {
+    try {
+      const rules = await api.updateAlert(ruleId, kind, threshold, note);
+      set({ alerts: rules });
+      get().showToast("预警规则已更新并重新布防", "success");
+      return true;
+    } catch (error) {
+      get().showToast(`更新预警失败：${quoteError(error)}`, "error");
       return false;
     }
   },

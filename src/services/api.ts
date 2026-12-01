@@ -75,6 +75,13 @@ export const api = {
     }),
   setAlertEnabled: (ruleId: string, enabled: boolean) =>
     invoke<AlertRule[]>("set_alert_enabled", { ruleId, enabled }),
+  updateAlert: (ruleId: string, kind: AlertKind, threshold: string, note?: string) =>
+    invoke<AlertRule[]>("update_alert_rule", {
+      ruleId,
+      kind,
+      threshold,
+      note: note ?? null,
+    }),
   deleteAlert: (ruleId: string) => invoke<AlertRule[]>("delete_alert_rule", { ruleId }),
   alertEvents: (instrumentId?: string, limit = 200) =>
     invoke<AlertEvent[]>("list_alert_events", {

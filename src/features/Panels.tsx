@@ -325,6 +325,7 @@ export function AlertsPanel() {
   const events = useApp((s) => s.events);
   const selectedId = useApp((s) => s.selectedId);
   const createAlert = useApp((s) => s.createAlert);
+  const updateAlert = useApp((s) => s.updateAlert);
   const toggleAlert = useApp((s) => s.toggleAlert);
   const deleteAlert = useApp((s) => s.deleteAlert);
   const setPanel = useApp((s) => s.setPanel);
@@ -337,6 +338,9 @@ export function AlertsPanel() {
   const [threshold, setThreshold] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // Editing loads the rule into the same form instead of opening a second modal:
+  // one place to change a condition, and the button label says which action it is.
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const nameOf = useMemo(() => {
     const map = new Map<string, Instrument>();
@@ -410,16 +414,32 @@ export function AlertsPanel() {
             disabled={busy || !threshold}
             onClick={async () => {
               setBusy(true);
-              const ok = await createAlert(instrumentId, kind, threshold, note || undefined);
+              const ok = editingId
+                ? await updateAlert(editingId, kind, threshold, note || undefined)
+                : await createAlert(instrumentId, kind, threshold, note || undefined);
               setBusy(false);
               if (ok) {
                 setThreshold("");
                 setNote("");
+                setEditingId(null);
               }
             }}
           >
-            {busy ? "创建中…" : "创建规则"}
+            {busy ? "保存中…" : editingId ? "保存修改" : "创建规则"}
           </button>
+          {editingId && (
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => {
+                setEditingId(null);
+                setThreshold("");
+                setNote("");
+              }}
+            >
+              取消编辑
+            </button>
+          )}
           <p className="hint">
             规则首次满足时通知一次；条件回到正常侧后重新布防。陈旧/错误数据不会触发。
           </p>
@@ -447,6 +467,19 @@ export function AlertsPanel() {
                       onChange={(next) => void toggleAlert(rule.ruleId, next)}
                       label="启用"
                     />
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => {
+                        setEditingId(rule.ruleId);
+                        setInstrumentId(rule.instrumentId);
+                        setKind(rule.kind);
+                        setThreshold(rule.threshold);
+                        setNote(rule.note ?? "");
+                      }}
+                    >
+                      编辑
+                    </button>
                     <button
                       type="button"
                       className="ghost-button ghost-button--danger"

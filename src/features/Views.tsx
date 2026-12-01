@@ -151,14 +151,15 @@ export function CompactView() {
 
   return (
     <div className="compact">
-      <div className="compact__header">
-        <span />
-        <span>品种</span>
-        <span>走势</span>
-        <span>最新价</span>
-        <span>涨跌</span>
+      <div className="compact__pulse">
+        <span className="compact__pulse-dot" data-tone={staleCount > 0 ? "warn" : "ok"} aria-hidden />
+        <span>{rows.length} 个品种</span>
+        <span className="dim">{staleCount > 0 ? `${staleCount} 个数据陈旧` : "数据正常"}</span>
+        <span className="compact__clock">
+          {new Date().toLocaleTimeString("zh-CN", { hour12: false })}
+        </span>
       </div>
-      <div className="compact__list">
+      <div className="compact__grid">
         {rows.map(({ instrument, quote }) => {
           const item = instrument as Instrument;
           const muted = quote?.dataStatus === "STALE" || quote?.dataStatus === "ERROR";
@@ -166,56 +167,52 @@ export function CompactView() {
             <button
               key={item.instrumentId}
               type="button"
-              className="compact__row"
+              className="quote-card"
               data-muted={muted ? "true" : undefined}
               onClick={() => {
                 setSelected(item.instrumentId);
-                void setMode("B");
+                void setMode("D");
               }}
-              title={`${item.displayName} · ${item.quoteUnit}`}
+              title={`${item.displayName} · ${item.quoteUnit} · 点击查看详情`}
             >
-              {quote ? (
-                <StatusDot status={quote.dataStatus} label={item.displayName} />
-              ) : (
-                <i className="status-dot" data-status="NONE" title="尚未采集到报价" />
-              )}
-              <span className="compact__name">
-                <span className="compact__cn">{item.displayName}</span>
+              <span className="quote-card__top">
+                <span className="quote-card__name">{item.displayName}</span>
                 {showSymbol(item) && (
-                  <>
-                    <span className="compact__sep">·</span>
-                    <span className="compact__code">{item.symbol}</span>
-                  </>
+                  <span className="quote-card__code">{item.symbol}</span>
                 )}
               </span>
-              <Sparkline
-                values={history[item.instrumentId] ?? []}
-                tone={
-                  quote?.changePct == null
-                    ? "flat"
-                    : Number(quote.changePct) > 0
-                      ? "up"
-                      : Number(quote.changePct) < 0
-                        ? "down"
-                        : "flat"
-                }
-                title={`${item.displayName}：本次运行内累积 ${(
-                  history[item.instrumentId] ?? []
-                ).length} 个价格点`}
-              />
-              <span className="compact__price">
+              <span className="quote-card__price">
                 {quote ? (
                   <PriceText quote={quote} scale={item.priceScale} />
                 ) : (
                   <span className="dim">—</span>
                 )}
               </span>
-              <span className="compact__change">
-                {quote ? (
-                  <Change value={quote.changePct} suffix="%" />
-                ) : (
-                  <span className="dim">未采集</span>
-                )}
+              <span className="quote-card__bottom">
+                <span className="quote-card__change">
+                  {quote ? (
+                    <Change value={quote.changePct} suffix="%" />
+                  ) : (
+                    <span className="dim">未采集</span>
+                  )}
+                </span>
+                <Sparkline
+                  values={history[item.instrumentId] ?? []}
+                  width={64}
+                  height={16}
+                  tone={
+                    quote?.changePct == null
+                      ? "flat"
+                      : Number(quote.changePct) > 0
+                        ? "up"
+                        : Number(quote.changePct) < 0
+                          ? "down"
+                          : "flat"
+                  }
+                  title={`${item.displayName}：本次运行内累积 ${
+                    (history[item.instrumentId] ?? []).length
+                  } 个价格点`}
+                />
               </span>
             </button>
           );
@@ -223,17 +220,13 @@ export function CompactView() {
       </div>
       <div className="compact__foot">
         <span>来源：{sourceLabel(rows[0]?.instrument?.sourceId)}</span>
-        {staleCount > 0 ? (
-          <span className="compact__warn">{staleCount} 个品种数据陈旧</span>
-        ) : (
-          <span className="dim">点击行进入详情</span>
-        )}
+        <span className="dim">点击卡片查看详情</span>
       </div>
     </div>
   );
 }
 
-/** D — floating glass panel. */
+/** D — single-instrument card: big trend, facts, unread badge. */
 export function GlassView() {
   const watchlist = useApp((s) => s.watchlist);
   const quotes = useApp((s) => s.quotes);
@@ -241,6 +234,11 @@ export function GlassView() {
   const windowState = useApp((s) => s.windowState);
   const setOpacity = useApp((s) => s.setOpacity);
   const collector = useApp((s) => s.collector);
+  const selectedId = useApp((s) => s.selectedId);
+  const setSelected = useApp((s) => s.setSelected);
+  const setPanel = useApp((s) => s.setPanel);
+  const unreadAlerts = useApp((s) => s.unreadAlerts);
+  const history = usePriceHistory(quotes);
 
   const rows = watchlist
     .map((id) => ({ instrument: instrumentById(instruments, id), quote: quoteFor(quotes, id) }))
@@ -248,49 +246,113 @@ export function GlassView() {
 
   const opacity = Math.round((windowState?.backgroundOpacity ?? 0.85) * 100);
 
+  if (rows.length === 0) {
+    return (
+      <div className="glass glass--empty">
+        <EmptyHint>自选为空</EmptyHint>
+      </div>
+    );
+  }
+
+  const current =
+    rows.find((row) => row.instrument!.instrumentId === selectedId) ?? rows[0];
+  const item = current.instrument as Instrument;
+  const quote = current.quote;
+  const tone =
+    quote?.changePct == null
+      ? "flat"
+      : Number(quote.changePct) > 0
+        ? "up"
+        : Number(quote.changePct) < 0
+          ? "down"
+          : "flat";
+  const stale = quote?.dataStatus === "STALE" || quote?.dataStatus === "ERROR";
+
   return (
     <div className="glass">
-      <div className="glass__list">
-        {rows.length === 0 ? (
-          <EmptyHint>自选为空</EmptyHint>
-        ) : (
-          rows.map(({ instrument, quote }) => {
-            const item = instrument as Instrument;
-            const percent = quote
-              ? Math.max(-100, Math.min(100, Number(quote.changePct ?? 0) * 14))
-              : 0;
-            return (
-              <div className="glass__row" key={item.instrumentId}>
-                {quote ? (
-                  <StatusDot status={quote.dataStatus} label={item.displayName} />
-                ) : (
-                  <i className="status-dot" data-status="NONE" title="尚未采集到报价" />
-                )}
-                <span className="glass__name" title={`${item.displayName} · ${item.quoteUnit}`}>
-                  <span>{item.displayName}</span>
-                  {showSymbol(item) && <span className="glass__code">{item.symbol}</span>}
-                </span>
-                <span className="glass__bar" aria-hidden>
-                  <i
-                    data-tone={percent > 0 ? "up" : percent < 0 ? "down" : "flat"}
-                    style={{ width: `${Math.abs(percent)}%` }}
-                  />
-                </span>
-                <span className="glass__price">
-                  {quote ? <PriceText quote={quote} scale={item.priceScale} /> : "—"}
-                </span>
-                <span className="glass__change">
-                  {quote ? (
-                    <Change value={quote.changePct} suffix="%" />
-                  ) : (
-                    <span className="dim">—</span>
-                  )}
-                </span>
-              </div>
-            );
-          })
-        )}
+      <div className="glass__switch" role="tablist" aria-label="自选品种">
+        {rows.map((row) => {
+          const entry = row.instrument as Instrument;
+          return (
+            <button
+              key={entry.instrumentId}
+              type="button"
+              role="tab"
+              aria-selected={entry.instrumentId === item.instrumentId}
+              className="glass__chip"
+              data-active={entry.instrumentId === item.instrumentId}
+              onClick={() => setSelected(entry.instrumentId)}
+            >
+              {entry.displayName}
+            </button>
+          );
+        })}
       </div>
+
+      <div className="glass__hero" data-muted={stale ? "true" : undefined}>
+        <div className="glass__hero-head">
+          <span className="glass__hero-name">{item.displayName}</span>
+          <span className="glass__hero-code">
+            {item.symbol} · {item.quoteUnit}
+          </span>
+          {quote ? <StatusDot status={quote.dataStatus} label={item.displayName} /> : null}
+        </div>
+        <div className="glass__hero-price">
+          {quote ? (
+            <>
+              <PriceText quote={quote} scale={item.priceScale} />
+              <Change value={quote.changePct} suffix="%" />
+            </>
+          ) : (
+            <span className="dim">等待首次采集</span>
+          )}
+        </div>
+        <div className="glass__hero-chart">
+          <Sparkline
+            values={history[item.instrumentId] ?? []}
+            width={392}
+            height={78}
+            tone={tone}
+            title={`${item.displayName}：本次运行内累积 ${
+              (history[item.instrumentId] ?? []).length
+            } 个价格点（非历史曲线）`}
+          />
+        </div>
+        <div className="glass__hero-meta">
+          <span>{referenceLabel(quote?.referenceType)}：{quote?.referencePrice ?? "—"}</span>
+          <span>{quote ? ageLabel(quote.ageMs) : "未采集"}</span>
+        </div>
+      </div>
+
+      <div className="glass__facts">
+        <div>
+          <span>今开</span>
+          <b>{priceOrDash(quote?.open)}</b>
+        </div>
+        <div>
+          <span>最高</span>
+          <b>{priceOrDash(quote?.high)}</b>
+        </div>
+        <div>
+          <span>最低</span>
+          <b>{priceOrDash(quote?.low)}</b>
+        </div>
+        <div>
+          <span>量</span>
+          <b>{compactNumber(quote?.volume)}</b>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="glass__alerts"
+        onClick={() => setPanel("alerts")}
+        title="打开预警面板"
+      >
+        <span className="glass__alerts-dot" data-empty={unreadAlerts === 0 ? "true" : undefined} aria-hidden />
+        <span>{unreadAlerts > 0 ? `${unreadAlerts} 条未读预警` : "暂无未读预警"}</span>
+        <span className="dim">查看记录</span>
+      </button>
 
       <div className="glass__footer">
         <label className="opacity-control">
@@ -330,7 +392,11 @@ export function DetailView() {
   const setSelected = useApp((s) => s.setSelected);
   const addWatch = useApp((s) => s.addWatch);
   const removeWatch = useApp((s) => s.removeWatch);
+  const moveWatch = useApp((s) => s.moveWatch);
+  const setRetention = useApp((s) => s.setRetention);
   const setPanel = useApp((s) => s.setPanel);
+  const events = useApp((s) => s.events);
+  const unreadAlerts = useApp((s) => s.unreadAlerts);
 
   const instrument = useMemo(
     () => instruments.find((i) => i.instrumentId === selectedId) ?? instruments[0],
@@ -338,6 +404,16 @@ export function DetailView() {
   );
   const quote = instrument ? quoteFor(quotes, instrument.instrumentId) : undefined;
   const inWatchlist = instrument ? watchlist.includes(instrument.instrumentId) : false;
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return instruments;
+    return instruments.filter(
+      (item) =>
+        item.displayName.toLowerCase().includes(needle) ||
+        item.symbol.toLowerCase().includes(needle)
+    );
+  }, [instruments, query]);
 
   // The professional view is a per-user reading preference, not product data:
   // it is persisted locally so it never touches the database or the exporter.
@@ -367,19 +443,35 @@ export function DetailView() {
   return (
     <div className="detail">
       <aside className="detail__rail">
-        <select
-          className="detail__select"
-          title={instrument.displayName}
-          value={instrument.instrumentId}
-          onChange={(event) => setSelected(event.target.value)}
-        >
-          {instruments.map((item) => (
-            <option key={item.instrumentId} value={item.instrumentId}>
-              {item.displayName}
-              {item.availability !== "available" ? "（不可用）" : ""}
-            </option>
+        <input
+          className="detail__search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索品种 / 代码"
+          aria-label="搜索品种或代码"
+        />
+        <div className="detail__picker" role="listbox" aria-label="品种列表">
+          {filtered.slice(0, 60).map((item) => (
+            <button
+              key={item.instrumentId}
+              type="button"
+              role="option"
+              aria-selected={item.instrumentId === instrument.instrumentId}
+              className="detail__pick"
+              data-active={item.instrumentId === instrument.instrumentId}
+              onClick={() => setSelected(item.instrumentId)}
+              title={item.displayName}
+            >
+              <span className="detail__pick-name">{item.displayName}</span>
+              <span className="detail__pick-code">{item.symbol}</span>
+              {item.availability !== "available" && (
+                <span className="detail__pick-unavailable">不可用</span>
+              )}
+            </button>
           ))}
-        </select>
+          {filtered.length === 0 && <p className="hint">没有匹配的品种</p>}
+        </div>
         <div className="detail__quick">
           <button
             type="button"
@@ -392,6 +484,28 @@ export function DetailView() {
           >
             {inWatchlist ? "★ 已在自选" : "☆ 加入自选"}
           </button>
+          {inWatchlist && (
+            <div className="detail__order">
+              <button
+                type="button"
+                className="ghost-button"
+                title="在自选中上移"
+                aria-label="在自选中上移"
+                onClick={() => void moveWatch(instrument.instrumentId, -1)}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                title="在自选中下移"
+                aria-label="在自选中下移"
+                onClick={() => void moveWatch(instrument.instrumentId, 1)}
+              >
+                ↓
+              </button>
+            </div>
+          )}
           <button type="button" className="ghost-button" onClick={() => setPanel("alerts")}>
             预警
           </button>
@@ -480,11 +594,18 @@ export function DetailView() {
               />
             </Suspense>
             {pro && (
-              <ProfessionalTable
-                rows={proRows}
-                selectedId={instrument.instrumentId}
-                onSelect={setSelected}
-              />
+              <div className="detail__lower">
+                <ProfessionalTable
+                  rows={proRows}
+                  selectedId={instrument.instrumentId}
+                  onSelect={setSelected}
+                />
+                <AlertsMini
+                  events={events.slice(0, 3)}
+                  unread={unreadAlerts}
+                  onOpen={() => setPanel("alerts")}
+                />
+              </div>
             )}
           </div>
         ) : (
@@ -555,9 +676,73 @@ export function DetailView() {
           <dd className="mono">{instrument.sourceSymbol ?? "—"}</dd>
         </dl>
 
+        <h3 className="facts__title">数据保留</h3>
+        <dl className="facts">
+          <dt>本品种保留</dt>
+          <dd>
+            <select
+              className="facts__select"
+              value={instrument.retentionDays ?? "default"}
+              onChange={(event) =>
+                void setRetention(
+                  instrument.instrumentId,
+                  event.target.value === "default" ? null : Number(event.target.value)
+                )
+              }
+              aria-label="本品种数据保留期限"
+            >
+              <option value="default">按分类默认</option>
+              <option value="7">7 天</option>
+              <option value="30">30 天</option>
+              <option value="90">90 天</option>
+              <option value="365">1 年</option>
+            </select>
+          </dd>
+        </dl>
+
         {(instrument.instrumentId === "usdcny" || instrument.instrumentId === "usdcnh") && <FxCard />}
       </aside>
     </div>
+  );
+}
+
+/**
+ * B-mode side card: the last few triggers, without stealing focus or opening a
+ * panel on its own. Clicking it is the only way into the full alert history.
+ */
+function AlertsMini({
+  events,
+  unread,
+  onOpen,
+}: {
+  events: { eventId: string; triggerTimeMs: number; triggerPrice: string; kind: string }[];
+  unread: number;
+  onOpen: () => void;
+}) {
+  return (
+    <section className="alerts-mini" aria-label="最近触发记录">
+      <header className="alerts-mini__head">
+        <span>触发记录</span>
+        <span className="alerts-mini__count" data-empty={unread === 0 ? "true" : undefined}>
+          {unread > 0 ? `${unread} 未读` : "已读"}
+        </span>
+      </header>
+      {events.length === 0 ? (
+        <p className="alerts-mini__empty">还没有触发记录</p>
+      ) : (
+        <ul className="alerts-mini__list">
+          {events.map((event) => (
+            <li key={event.eventId} className="alerts-mini__item">
+              <time>{new Date(event.triggerTimeMs).toLocaleTimeString("zh-CN", { hour12: false })}</time>
+              <span>{event.triggerPrice}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="ghost-button alerts-mini__more" onClick={onOpen}>
+        查看全部
+      </button>
+    </section>
   );
 }
 

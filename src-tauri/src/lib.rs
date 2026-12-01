@@ -173,6 +173,7 @@ pub fn run() {
             commands::get_fx_spread,
             commands::list_alert_rules,
             commands::create_alert_rule,
+            commands::update_alert_rule,
             commands::set_alert_enabled,
             commands::delete_alert_rule,
             commands::list_alert_events,

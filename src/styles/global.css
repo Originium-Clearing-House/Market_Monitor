@@ -1163,6 +1163,96 @@ input[type="range"] {
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
+.detail__search {
+  width: 100%;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--glass-tint);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+}
+
+.detail__search::placeholder {
+  color: var(--ink-3);
+}
+
+.detail__search:focus-visible {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.detail__picker {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 -2px;
+  padding: 0 2px;
+}
+
+.detail__pick {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.detail__pick:hover {
+  background: var(--glass-tint);
+  color: var(--ink);
+}
+
+.detail__pick[data-active="true"] {
+  border-color: var(--gold-line);
+  background: var(--accent-soft);
+  color: var(--gold);
+}
+
+.detail__pick-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail__pick-code {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--ink-3);
+}
+
+.detail__pick-unavailable {
+  flex: 0 0 auto;
+  font-size: 8px;
+  color: var(--warn);
+}
+
+.detail__order {
+  display: flex;
+  gap: 4px;
+}
+
+.detail__order .ghost-button {
+  flex: 1 1 0;
+}
+
 .detail__quick {
   display: flex;
   flex-direction: column;
@@ -2454,6 +2544,446 @@ html[data-theme="light"] .segmented {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ================================================================ v1.3 cards
+ *
+ * Direction 3 (user decision, 2026-12-01): every instrument is a card in A, the
+ * detail window becomes one large card in D, and B keeps the chart as the main
+ * surface with the table and the alert history side by side underneath.
+ */
+
+/* ------------------------------------------------------- A: quote card grid */
+
+.compact__pulse {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 11px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 9px;
+  color: var(--ink-2);
+}
+
+.compact__pulse .dim {
+  color: var(--ink-3);
+}
+
+.compact__pulse-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.compact__pulse-dot[data-tone="warn"] {
+  background: var(--warn);
+}
+
+.compact__clock {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--ink-3);
+}
+
+.compact__grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 7px;
+  padding: 8px 9px;
+  overflow-y: auto;
+}
+
+.quote-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  min-height: 0;
+  padding: 7px 9px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.014));
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+
+.quote-card:hover {
+  border-color: var(--gold-line);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+}
+
+.quote-card:focus-visible {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.quote-card[data-muted="true"] {
+  opacity: 0.74;
+}
+
+.quote-card__top {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.quote-card__name {
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quote-card__code {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--ink-3);
+  flex: 0 0 auto;
+}
+
+.quote-card__price {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.quote-card__price .price {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.quote-card__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 16px;
+}
+
+.quote-card__change {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-card__change .change {
+  font-size: 9.5px;
+}
+
+/* --------------------------------------------------- D: one large quote card */
+
+.glass__switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.glass__switch::-webkit-scrollbar {
+  display: none;
+}
+
+.glass__chip {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+
+.glass__chip:hover {
+  color: var(--ink-2);
+  border-color: var(--hairline);
+}
+
+.glass__chip[data-active="true"] {
+  color: var(--gold);
+  border-color: var(--gold-line);
+  background: var(--accent-soft);
+}
+
+.glass__hero {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 7px 11px 3px;
+}
+
+.glass__hero[data-muted="true"] {
+  opacity: 0.78;
+}
+
+.glass__hero-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.glass__hero-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glass__hero-code {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.glass__hero-head .status-dot {
+  margin-left: auto;
+}
+
+.glass__hero-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 1px 0 2px;
+}
+
+.glass__hero-price .price {
+  font-family: var(--font-mono);
+  font-size: 25px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+.glass__hero-price .change {
+  font-size: 11px;
+}
+
+.glass__hero-chart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.glass__hero-chart .sparkline {
+  width: 100%;
+  height: 100%;
+}
+
+.glass__hero-chart .sparkline--empty {
+  width: 100%;
+  border-radius: var(--r-sm);
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 17px,
+    var(--hairline) 17px,
+    var(--hairline) 18px
+  );
+}
+
+.glass__hero-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 8.5px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+}
+
+.glass__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 0 0 auto;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.glass__facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 9px;
+  border-right: 1px solid var(--hairline);
+  min-width: 0;
+}
+
+.glass__facts > div:last-child {
+  border-right: 0;
+}
+
+.glass__facts span {
+  font-size: 8px;
+  color: var(--ink-3);
+}
+
+.glass__facts b {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.glass__alerts {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding: 6px 11px;
+  border: none;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+
+.glass__alerts:hover {
+  background: var(--glass-tint);
+}
+
+.glass__alerts .dim {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 8.5px;
+}
+
+.glass__alerts-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--danger);
+  flex: 0 0 auto;
+}
+
+.glass__alerts-dot[data-empty="true"] {
+  background: var(--ink-3);
+  opacity: 0.5;
+}
+
+/* ----------------------------------------- B: chart card + lower table/alerts */
+
+.detail__lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 202px;
+  min-height: 0;
+  margin-top: 6px;
+}
+
+.detail__lower .pro {
+  max-height: none;
+  margin-top: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.alerts-mini {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 9px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--glass-tint);
+}
+
+.alerts-mini__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9px;
+  color: var(--ink-2);
+}
+
+.alerts-mini__count {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--danger);
+}
+
+.alerts-mini__count[data-empty="true"] {
+  color: var(--ink-3);
+}
+
+.alerts-mini__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.alerts-mini__item {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ink-2);
+}
+
+.alerts-mini__item time {
+  color: var(--ink-3);
+  font-size: 8px;
+}
+
+.alerts-mini__empty {
+  flex: 1 1 auto;
+  margin: 6px 0 0;
+  font-size: 9px;
+  color: var(--ink-3);
+}
+
+.alerts-mini__more {
+  flex: 0 0 auto;
+  margin-top: 5px;
+  align-self: flex-start;
+}
+
 
 
 

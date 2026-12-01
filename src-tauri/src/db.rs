@@ -25,11 +25,12 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ),
     ("0002", include_str!("../migrations/0002_quote_ohlc.sql")),
     ("0003", include_str!("../migrations/0003_alert_unread.sql")),
+    ("0004", include_str!("../migrations/0004_plastic_catalogue.sql")),
 ];
 
 /// Latest applied revision. Backups record this value; a backup at an older
 /// revision is still restorable because the runner upgrades it on next open.
-pub const SCHEMA_VERSION: &str = "0003";
+pub const SCHEMA_VERSION: &str = "0004";
 
 /// The ordered migration list, exposed so the backup importer can validate an
 /// unknown file against the *real* schema chain instead of trusting a version
@@ -583,6 +584,26 @@ impl Database {
             "UPDATE alert_rules SET enabled = ?1, armed = 1, triggered_at_ms = NULL, updated_at_ms = ?2
              WHERE rule_id = ?3",
             params![enabled as i64, now_ms(), rule_id],
+        )?;
+        Ok(())
+    }
+
+    /// Edits a rule in place. Changing the condition re-arms it, because the old
+    /// trigger no longer describes what the user is now asking for.
+    pub fn update_alert_rule(
+        &self,
+        rule_id: &str,
+        kind: &str,
+        threshold: &str,
+        note: Option<&str>,
+    ) -> AppResult<()> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE alert_rules
+                SET kind = ?1, threshold = ?2, note = ?3, armed = 1, triggered_at_ms = NULL,
+                    updated_at_ms = ?4
+              WHERE rule_id = ?5",
+            params![kind, threshold, note, now_ms(), rule_id],
         )?;
         Ok(())
     }
@@ -1176,6 +1197,27 @@ mod tests {
         assert!(events
             .iter()
             .any(|event| event.event_id == "e2" && !event.acknowledged));
+    }
+
+    #[test]
+    fn t25_new_plastic_catalogue_entries_have_no_invented_source() {
+        let temp = TempDir::new("t25");
+        let db = Database::open(&temp.path().join("catalogue.db")).unwrap();
+        let instruments = db.instruments().unwrap();
+        for id in ["hdpe", "ldpe", "hips"] {
+            assert!(
+                instruments.iter().any(|item| item.instrument_id == id),
+                "{id} missing from the catalogue"
+            );
+        }
+        // Listing a product is not a licence to fabricate a quote for it.
+        let collectable = db.collectable().unwrap();
+        for id in ["hdpe", "ldpe", "hips"] {
+            assert!(
+                !collectable.iter().any(|item| item.instrument_id == id),
+                "{id} has no verified source and must not be collected"
+            );
+        }
     }
 
     #[test]
