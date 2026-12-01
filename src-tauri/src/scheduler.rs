@@ -5,12 +5,14 @@
 //! by both the background loop and the manual "refresh now" command, so the two
 //! paths can never drift apart.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use tokio::sync::{Mutex as AsyncMutex, MutexGuard};
 
 use crate::alerts;
 use crate::db::Database;
@@ -18,6 +20,50 @@ use crate::market::build_views;
 use crate::models::AppSettings;
 use crate::sources::{normalize, MarketDataAdapter, SinaAdapter, SourceRequest};
 use crate::util::{local_date, now_ms};
+
+/// Serializes collection passes and enforces the source's minimum request
+/// interval. Both the background loop and the manual refresh go through
+/// `collect_once`, so this single gate covers both paths.
+pub struct RateGate {
+    slot: AsyncMutex<()>,
+    last: std::sync::Mutex<Option<Instant>>,
+}
+
+impl RateGate {
+    pub const fn new() -> Self {
+        Self {
+            slot: AsyncMutex::const_new(()),
+            last: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// Waits for the previous pass to finish, then for the remaining interval.
+    pub async fn enter(&self, min_interval: Duration) -> MutexGuard<'_, ()> {
+        let guard = self.slot.lock().await;
+        let wait = {
+            let last = self.last.lock().unwrap_or_else(|error| error.into_inner());
+            last.map(|at| min_interval.saturating_sub(at.elapsed()))
+        };
+        if let Some(wait) = wait.filter(|value| !value.is_zero()) {
+            tokio::time::sleep(wait).await;
+        }
+        if let Ok(mut last) = self.last.lock() {
+            *last = Some(Instant::now());
+        }
+        guard
+    }
+}
+
+static RATE_GATE: RateGate = RateGate::new();
+
+/// Exponential-ish backoff with a hard ceiling, so a failing source cannot keep
+/// the app in a tight retry loop.
+pub fn backoff_secs(failures: u32, base: u64) -> u64 {
+    if failures == 0 {
+        return 0;
+    }
+    base.saturating_mul(failures.min(5) as u64).min(300)
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,10 +125,19 @@ pub async fn collect_once(
     let sina = SinaAdapter::default();
     let started = now_ms();
 
+    // Hold the gate for the whole pass: a second caller cannot start a request
+    // while this one is in flight, and the next one waits out the interval.
+    let _gate = RATE_GATE
+        .enter(Duration::from_secs(sina.min_poll_interval_secs().max(1)))
+        .await;
+
     match sina.fetch_quotes(http_client(), &requests).await {
         Ok(raws) => {
             let fetched = now_ms();
             let mut touched = 0usize;
+            // Instruments with a successful, timed quote from *this* pass. Only
+            // these are eligible to fire or re-arm an alert.
+            let mut fresh: HashSet<String> = HashSet::new();
             for raw in raws {
                 let Some(request) = requests.iter().find(|r| r.source_symbol == raw.source_symbol)
                 else {
@@ -110,7 +165,10 @@ pub async fn collect_once(
                 }
 
                 match db.upsert_quote(&quote) {
-                    Ok(_) => touched += 1,
+                    Ok(_) => {
+                        touched += 1;
+                        fresh.insert(quote.instrument_id.clone());
+                    }
                     Err(error) => {
                         tracing::warn!("quote write failed for {}: {error}", quote.instrument_id)
                     }
@@ -137,7 +195,7 @@ pub async fn collect_once(
                             at_ms: now_ms(),
                         },
                     );
-                    if let Err(error) = alerts::evaluate(db, app, &instruments, &views) {
+                    if let Err(error) = alerts::evaluate(db, app, &instruments, &views, &fresh) {
                         tracing::warn!("alert evaluation failed: {error}");
                     }
                 }
@@ -224,12 +282,8 @@ pub fn spawn(
                 .poll_interval_secs
                 .max(5)
                 .clamp(5, 600);
-            let backoff = if consecutive_failures == 0 {
-                0
-            } else {
-                (consecutive_failures.min(5) as u64) * base
-            };
-            let wait = Duration::from_secs(base + backoff.min(300));
+            let backoff = backoff_secs(consecutive_failures, base);
+            let wait = Duration::from_secs(base + backoff);
             let mut remaining = wait;
             while !stop_flag.load(Ordering::SeqCst) && !remaining.is_zero() {
                 let step = remaining.min(Duration::from_millis(400));
@@ -240,4 +294,49 @@ pub fn spawn(
     });
 
     Collector { stop }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn t13_rate_gate_is_single_flight_and_enforces_interval() {
+        let gate = Arc::new(RateGate::new());
+        let interval = Duration::from_millis(120);
+        let start = Instant::now();
+
+        let first_gate = gate.clone();
+        let first = tokio::spawn(async move {
+            let guard = first_gate.enter(interval).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            drop(guard);
+        });
+        tokio::time::sleep(Duration::from_millis(5)).await;
+
+        let second_gate = gate.clone();
+        let second = tokio::spawn(async move {
+            let _guard = second_gate.enter(interval).await;
+            Instant::now()
+        });
+
+        first.await.unwrap();
+        let entered = second.await.unwrap();
+        assert!(
+            entered.duration_since(start) >= interval - Duration::from_millis(10),
+            "second pass entered after {:?}, expected >= {:?}",
+            entered.duration_since(start),
+            interval
+        );
+    }
+
+    #[test]
+    fn t14_backoff_is_capped_and_zero_after_success() {
+        assert_eq!(backoff_secs(0, 10), 0);
+        assert_eq!(backoff_secs(1, 10), 10);
+        assert_eq!(backoff_secs(3, 10), 30);
+        assert_eq!(backoff_secs(9, 10), 50, "failures cap at five steps");
+        assert_eq!(backoff_secs(100, 10), 50);
+        assert_eq!(backoff_secs(5, 600), 300, "hard ceiling is 300s");
+    }
 }

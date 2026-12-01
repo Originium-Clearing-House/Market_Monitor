@@ -254,6 +254,21 @@ impl Database {
 
     // ---------------------------------------------------------------- sources
 
+    /// The freshness TTL the source itself declares, used when a quote is read
+    /// so staleness does not depend on the value frozen at write time.
+    pub fn freshness_ttl_for(&self, source_id: &str) -> AppResult<i64> {
+        let conn = self.lock()?;
+        let ttl: Option<i64> = conn
+            .query_row(
+                "SELECT freshness_ttl_secs FROM data_sources WHERE source_id = ?1",
+                [source_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        Ok(ttl.unwrap_or(90).max(1))
+    }
+
     pub fn sources(&self) -> AppResult<Vec<SourceInfo>> {
         let conn = self.lock()?;
         let mut stmt = conn.prepare(

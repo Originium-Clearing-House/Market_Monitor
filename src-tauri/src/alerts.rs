@@ -4,6 +4,8 @@
 //! condition returns to normal. Stale/error quotes never fire and never re-arm,
 //! so a dead feed cannot silently consume a rule.
 
+use std::collections::HashSet;
+
 use rust_decimal::Decimal;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
@@ -13,8 +15,6 @@ use crate::db::Database;
 use crate::errors::AppResult;
 use crate::models::{AlertEvent, Instrument, QuoteView};
 use crate::util::now_ms;
-
-const NON_FIRING: [&str; 3] = ["STALE", "ERROR", "UNAVAILABLE"];
 
 /// Pure predicate so the state machine can be tested without a Tauri handle.
 pub fn condition_met(
@@ -35,11 +35,18 @@ pub fn condition_met(
     }
 }
 
+/// A rule may fire or re-arm only when its instrument produced a successful,
+/// timed, still-fresh quote in this pass. Anything else is left untouched.
+pub fn may_evaluate(fresh: &HashSet<String>, instrument_id: &str, data_status: &str) -> bool {
+    fresh.contains(instrument_id) && data_status == "UPDATED_UNVERIFIED"
+}
+
 pub fn evaluate(
     db: &Database,
     app: &AppHandle,
     instruments: &[Instrument],
     quotes: &[QuoteView],
+    fresh: &HashSet<String>,
 ) -> AppResult<Vec<AlertEvent>> {
     let rules = db.alert_rules(None)?;
     if rules.is_empty() {
@@ -58,10 +65,16 @@ pub fn evaluate(
         if !rule.enabled {
             continue;
         }
+        // Only instruments with a successful, timed, still-fresh quote from this
+        // pass may fire or re-arm. A missing/disabled/stale instrument must not
+        // consume the rule, and its old row must never be treated as "now".
+        if !fresh.contains(&rule.instrument_id) {
+            continue;
+        }
         let Some(quote) = quotes.iter().find(|q| q.instrument_id == rule.instrument_id) else {
             continue;
         };
-        if NON_FIRING.contains(&quote.data_status.as_str()) {
+        if !may_evaluate(fresh, &rule.instrument_id, &quote.data_status) {
             continue;
         }
         let threshold = match as_decimal(&rule.threshold) {
@@ -193,4 +206,30 @@ pub fn validate_rule(kind: &str, threshold: &str) -> Result<(), &'static str> {
         return Err("涨跌幅阈值过大");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn t11_t12_only_fresh_enabled_instruments_are_eligible() {
+        let fresh: HashSet<String> = ["xauusd".to_string()].into_iter().collect();
+
+        assert!(may_evaluate(&fresh, "xauusd", "UPDATED_UNVERIFIED"));
+
+        // A missing instrument never entered the fresh set, even though its old
+        // row may still exist in quotes.
+        assert!(!may_evaluate(&fresh, "cucu0", "UPDATED_UNVERIFIED"));
+
+        // A disabled instrument/category is filtered out by the collectable
+        // query, so it cannot appear here either.
+        assert!(!may_evaluate(&fresh, "disabled-grade", "UPDATED_UNVERIFIED"));
+
+        // A row that reads as stale or failed must not fire or re-arm.
+        assert!(!may_evaluate(&fresh, "xauusd", "STALE"));
+        assert!(!may_evaluate(&fresh, "xauusd", "ERROR"));
+        assert!(!may_evaluate(&fresh, "xauusd", "UNAVAILABLE"));
+    }
 }

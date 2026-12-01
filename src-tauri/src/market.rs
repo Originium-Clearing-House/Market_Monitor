@@ -11,6 +11,14 @@ use crate::errors::AppResult;
 use crate::models::{FxSpread, Instrument, QuoteView};
 use crate::util::now_ms;
 
+/// True when the quote's market timestamp is older than the source's TTL.
+///
+/// This is deliberately recomputed from the clock on each read: a stored
+/// `UPDATED_UNVERIFIED` row from yesterday must not keep looking fresh.
+pub fn is_stale(market_time_ms: i64, stale_after_secs: i64, now_ms: i64) -> bool {
+    now_ms - market_time_ms > stale_after_secs.max(1) * 1000
+}
+
 pub fn view_for(
     db: &Database,
     instrument: &Instrument,
@@ -38,6 +46,16 @@ pub fn view_for(
         _ => (None, None),
     };
 
+    // Staleness is recomputed on every read. The stored status only describes
+    // the moment the row was written; a feed that died an hour ago must not keep
+    // showing a fresh badge (or feed the alert engine).
+    let age_ms = now_ms() - row.market_time_ms;
+    let data_status = if is_stale(row.market_time_ms, stale_after_secs, now_ms()) {
+        "STALE".to_string()
+    } else {
+        row.data_status.clone()
+    };
+
     Ok(QuoteView {
         instrument_id: row.instrument_id.clone(),
         source_id: row.source_id.clone(),
@@ -47,7 +65,7 @@ pub fn view_for(
         currency: row.currency.clone(),
         unit: row.unit.clone(),
         quote_type: row.quote_type.clone(),
-        data_status: row.data_status.clone(),
+        data_status,
         bid: row.bid.clone().map(|v| format_dec_str(&v, instrument.price_scale)),
         ask: row.ask.clone().map(|v| format_dec_str(&v, instrument.price_scale)),
         volume: row.volume.clone(),
@@ -58,7 +76,7 @@ pub fn view_for(
         reference_type,
         change,
         change_pct,
-        age_ms: now_ms() - row.market_time_ms,
+        age_ms,
         stale_after_secs,
     })
 }
@@ -70,7 +88,8 @@ pub fn build_views(db: &Database, instruments: &[Instrument]) -> AppResult<Vec<Q
             continue;
         };
         if let Some(row) = db.latest_quote(&instrument.instrument_id, source_id)? {
-            out.push(view_for(db, instrument, &row, 90)?);
+            let ttl = db.freshness_ttl_for(source_id)?;
+            out.push(view_for(db, instrument, &row, ttl)?);
         }
     }
     Ok(out)
@@ -145,6 +164,26 @@ fn format_dec_str(text: &str, scale: i64) -> String {
     match as_decimal(text) {
         Some(value) => format_dec(value, scale),
         None => text.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn t10_old_unverified_quote_is_stale_on_read() {
+        let now = 1_700_000_000_000;
+        assert!(
+            is_stale(now - 86_400_000, 90, now),
+            "a day-old UPDATED_UNVERIFIED row must read as STALE"
+        );
+        assert!(is_stale(now - 120_000, 90, now));
+        assert!(!is_stale(now - 30_000, 90, now));
+        // A small clock skew into the future is not staleness.
+        assert!(!is_stale(now + 1_000, 90, now));
+        // TTL is never treated as zero.
+        assert!(!is_stale(now - 500, 0, now));
     }
 }
 

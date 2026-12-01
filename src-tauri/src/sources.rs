@@ -23,6 +23,10 @@ use rust_decimal::Decimal;
 
 use crate::util::{parse_decimal, sha_like};
 
+/// Refuse a body that cannot be a quote batch; prevents a hostile or broken
+/// endpoint from making the GBK decoder allocate without bound.
+const MAX_RESPONSE_BYTES: usize = 1_048_576;
+
 #[derive(Debug, Clone)]
 pub struct NormalizedQuote {
     pub instrument_id: String,
@@ -133,7 +137,21 @@ impl SinaAdapter {
 
     fn parse_line(symbol: &str, body: &str) -> Option<RawQuote> {
         let fields: Vec<&str> = body.split(',').collect();
-        if fields.len() < 10 {
+        // Each family has its own required length. A single `len() >= 10` let
+        // `nf_`/`fx_` reach `fields[14]`/`fields[17]` on short rows, which
+        // aborted the release build (panic = "abort").
+        let min_fields = if symbol.starts_with("hf_") {
+            13
+        } else if symbol.starts_with("gds_") {
+            13
+        } else if symbol.starts_with("nf_") {
+            18
+        } else if symbol.starts_with("fx_") {
+            18
+        } else {
+            return None;
+        };
+        if fields.len() < min_fields {
             return None;
         }
         let mut quote = RawQuote {
@@ -244,11 +262,20 @@ impl MarketDataAdapter for SinaAdapter {
                 detail: format!("GET {url}"),
             });
         }
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
+        {
+            return Err(AdapterError::Parse("响应过大，已拒绝".into()));
+        }
 
         let bytes = response
             .bytes()
             .await
             .map_err(|e| AdapterError::Transport(e.to_string()))?;
+        if bytes.len() > MAX_RESPONSE_BYTES {
+            return Err(AdapterError::Parse("响应过大，已拒绝".into()));
+        }
         let (text, _, _) = encoding_rs::GBK.decode(&bytes);
 
         let mut out = Vec::new();
@@ -328,11 +355,18 @@ pub fn normalize(
     if price <= Decimal::ZERO {
         return None;
     }
-    let market_time_ms = raw.market_time_ms.unwrap_or(fetched_at_ms);
-    let age = fetched_at_ms - market_time_ms;
-    // We cannot prove real-time-ness, so a successful new quote is
-    // UPDATED_UNVERIFIED; it only becomes STALE after many TTLs.
-    let status = if age > freshness_ttl * 1000 * 20 {
+    // A missing timestamp used to be replaced by `fetched_at_ms`, which made the
+    // UI and the alert engine believe an undated snapshot was just observed.
+    // Refusing it keeps "market time unknown" from becoming "fresh now".
+    let market_time_ms = raw.market_time_ms?;
+    // Tolerate small clock skew, reject a date that is clearly in the future.
+    if market_time_ms > fetched_at_ms + 300_000 {
+        return None;
+    }
+    let age = (fetched_at_ms - market_time_ms).max(0);
+    // The source declares a TTL; after it, the row is stale. The previous
+    // 20x multiplier made `staleAfterSecs` disagree with this check.
+    let status = if age > freshness_ttl.max(1) * 1000 {
         "STALE"
     } else {
         "UPDATED_UNVERIFIED"
@@ -420,6 +454,80 @@ mod tests {
     fn rejects_zero_or_missing_price() {
         let body = "0.000,0,0,0,0,0,23:57:00,0,0,0,0,0,2026-11-30,无";
         assert!(SinaAdapter::parse_line("hf_XAU", body).is_none());
+    }
+
+    #[test]
+    fn t09_short_rows_and_bad_fields_never_panic() {
+        // Required length per family; every shorter row must be rejected
+        // without indexing past the end.
+        let families = [
+            ("hf_XAU", 13usize),
+            ("gds_AU9999", 13),
+            ("nf_CU0", 18),
+            ("fx_susdcny", 18),
+        ];
+        for (symbol, minimum) in families {
+            for len in 0..minimum {
+                let body = vec![""; len].join(",");
+                assert!(
+                    SinaAdapter::parse_line(symbol, &body).is_none(),
+                    "{symbol} with {len} fields must be rejected"
+                );
+            }
+        }
+
+        // The 14/15/17-field rows used to reach fields[14]/fields[17].
+        for (symbol, len) in [
+            ("nf_CU0", 14),
+            ("nf_CU0", 15),
+            ("nf_CU0", 17),
+            ("fx_susdcny", 14),
+            ("fx_susdcny", 17),
+        ] {
+            let body = (0..len).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+            assert!(SinaAdapter::parse_line(symbol, &body).is_none());
+        }
+
+        // Full length but empty/illegal numbers: rejected, not panicked.
+        let empty = vec![""; 18].join(",");
+        assert!(SinaAdapter::parse_line("nf_CU0", &empty).is_none());
+        let junk = (0..18)
+            .map(|i| if i == 8 { "not-a-number" } else { "1" })
+            .collect::<Vec<_>>()
+            .join(",");
+        assert!(SinaAdapter::parse_line("nf_CU0", &junk).is_none());
+    }
+
+    #[test]
+    fn t09_missing_or_future_market_time_is_rejected() {
+        let request = SourceRequest {
+            instrument_id: "xauusd".into(),
+            source_symbol: "hf_XAU".into(),
+            currency: "USD".into(),
+            unit: "oz".into(),
+            quote_type: "spot".into(),
+        };
+        let base = RawQuote {
+            source_symbol: "hf_XAU".into(),
+            price: parse_decimal("2000"),
+            raw: "2000".into(),
+            ..Default::default()
+        };
+        let now = 1_700_000_000_000;
+
+        let mut missing = base.clone();
+        missing.market_time_ms = None;
+        assert!(
+            normalize(&request, "sina", missing, now, 90).is_none(),
+            "an undated quote must not borrow the fetch time"
+        );
+
+        let mut future = base.clone();
+        future.market_time_ms = Some(now + 3_600_000);
+        assert!(
+            normalize(&request, "sina", future, now, 90).is_none(),
+            "a quote dated an hour ahead is not usable"
+        );
     }
 
     #[test]
