@@ -306,6 +306,20 @@ pub fn list_alert_events(
         .alert_events(instrument_id.as_deref(), limit.unwrap_or(200).clamp(1, 1000))
 }
 
+#[tauri::command]
+pub fn unread_alert_count(state: State<'_, AppState>) -> AppResult<i64> {
+    state.db.unacknowledged_count()
+}
+
+/// Marks every unread event, or only `ids`, as acknowledged.
+#[tauri::command]
+pub fn acknowledge_alerts(
+    state: State<'_, AppState>,
+    ids: Option<Vec<String>>,
+) -> AppResult<usize> {
+    state.db.acknowledge_events(ids.as_deref())
+}
+
 // ------------------------------------------------------------------ settings
 
 #[tauri::command]

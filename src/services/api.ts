@@ -81,6 +81,9 @@ export const api = {
       instrumentId: instrumentId ?? null,
       limit,
     }),
+  unreadAlertCount: () => invoke<number>("unread_alert_count"),
+  acknowledgeAlerts: (ids?: string[]) =>
+    invoke<number>("acknowledge_alerts", { ids: ids ?? null }),
 
   settings: () => invoke<AppSettings>("get_settings"),
   updateSettings: (patch: AppSettings) => invoke<AppSettings>("update_settings", { patch }),

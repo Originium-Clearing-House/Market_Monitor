@@ -4,6 +4,7 @@ import { Field, Section, Segmented, Toggle } from "@/components/ui";
 import { api, errorText } from "@/services/api";
 import {
   KIND_LABEL,
+  type AlertEvent,
   type AlertKind,
   type AppSettings,
   type Category,
@@ -28,6 +29,25 @@ function formatBytes(bytes: number): string {
 function formatTime(ms: number | null | undefined): string {
   if (!ms) return "—";
   return new Date(ms).toLocaleString();
+}
+
+/**
+ * A toast request accepted by the shell is not proof the user saw it: Focus
+ * Assist or the app switch can still swallow it. Say only what is known.
+ */
+function notifyLabel(event: AlertEvent): string {
+  switch (event.notifyResult) {
+    case "accepted":
+      return "请求已受理";
+    case "suppressed":
+      return "系统已限制";
+    case "failed":
+      return "发送失败";
+    case "unknown":
+      return "结果未知";
+    default:
+      return "未记录结果";
+  }
 }
 
 /** First-run category picker + licence acknowledgement (spec §2.8). */
@@ -309,6 +329,8 @@ export function AlertsPanel() {
   const deleteAlert = useApp((s) => s.deleteAlert);
   const setPanel = useApp((s) => s.setPanel);
   const notificationState = useApp((s) => s.notificationState);
+  const unreadAlerts = useApp((s) => s.unreadAlerts);
+  const acknowledgeAlerts = useApp((s) => s.acknowledgeAlerts);
 
   const [instrumentId, setInstrumentId] = useState(selectedId ?? instruments[0]?.instrumentId ?? "");
   const [kind, setKind] = useState<AlertKind>("price_above");
@@ -342,11 +364,11 @@ export function AlertsPanel() {
       </header>
 
       <div className="panel__body">
-        {notificationState && !notificationState.allowed && (
+        {notificationState && notificationState.verdict === "restricted" && (
           <div className="notify-banner" data-tone="warn" role="status">
             <strong>系统通知当前弹不出来</strong>
             <span>
-              {notificationState.detail}。规则仍然生效，触发时只在窗口内提示；
+              {notificationState.detail}。规则仍然生效，触发时会在窗口内提示；
               需要系统弹窗请在「设置 → 系统 → 通知」允许本应用。
             </span>
           </div>
@@ -440,19 +462,35 @@ export function AlertsPanel() {
         </Section>
 
         <Section title={`触发记录（${events.length}）`}>
+          <div className="event-list__head">
+            <span className="hint">记录会保留；未读条目在标题栏计数</span>
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={unreadAlerts === 0}
+              onClick={() => void acknowledgeAlerts()}
+            >
+              全部标为已读
+            </button>
+          </div>
           {events.length === 0 ? (
             <p className="hint">暂无触发记录。</p>
           ) : (
             <ul className="event-list">
               {events.slice(0, 50).map((event) => (
-                <li key={event.eventId} className="event">
+                <li key={event.eventId} className="event" data-unread={!event.acknowledged}>
                   <span className="event__time">{formatTime(event.triggerTimeMs)}</span>
                   <span className="event__detail">
+                    {!event.acknowledged && <span className="event__dot" aria-label="未读" />}
                     {nameOf(event.instrumentId)} · {KIND_LABEL[event.kind]} {event.threshold} · 触发价{" "}
                     {event.triggerPrice}
                   </span>
-                  <span className="event__flag" data-tone={event.notified ? "ok" : "warn"}>
-                    {event.notified ? "已通知" : "通知未送达"}
+                  <span
+                    className="event__flag"
+                    data-tone={event.notifyResult === "accepted" ? "ok" : "warn"}
+                    title={event.notifyError ?? undefined}
+                  >
+                    {notifyLabel(event)}
                   </span>
                 </li>
               ))}

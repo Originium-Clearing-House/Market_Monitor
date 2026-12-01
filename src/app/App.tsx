@@ -39,6 +39,34 @@ export default function App() {
     void init();
   }, [init]);
 
+  // Notification state is a snapshot, not a subscription: refresh it when the
+  // window regains focus so a switch flipped in Windows Settings is reflected
+  // before the next alert fires (T21).
+  useEffect(() => {
+    const load = () => {
+      const state = useApp.getState();
+      void state.loadNotificationState();
+      void state.loadUnreadAlerts();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (panel === "alerts") {
+      const state = useApp.getState();
+      void state.loadNotificationState();
+      void state.loadUnreadAlerts();
+    }
+  }, [panel]);
+
   useEffect(() => {
     document.documentElement.dataset.mode = mode;
     document.documentElement.style.setProperty("--glass-alpha", String(opacity));

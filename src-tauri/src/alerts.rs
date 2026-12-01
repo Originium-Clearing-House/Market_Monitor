@@ -100,7 +100,7 @@ pub fn evaluate(
         };
 
         if condition && rule.armed {
-            let event = AlertEvent {
+            let mut event = AlertEvent {
                 event_id: uuid::Uuid::new_v4().to_string(),
                 rule_id: rule.rule_id.clone(),
                 instrument_id: rule.instrument_id.clone(),
@@ -111,6 +111,8 @@ pub fn evaluate(
                 rule_state: "TRIGGERED".into(),
                 notified: false,
                 notify_error: None,
+                notify_result: None,
+                acknowledged: false,
                 quote_time_ms: Some(quote.market_time_ms),
                 source_id: Some(quote.source_id.clone()),
                 created_at_ms: now_ms(),
@@ -135,33 +137,35 @@ pub fn evaluate(
                 .title(&title)
                 .body(&body)
                 .show();
-            // A suppressed toast still reports success, so record the shell state
-            // in the log; the window shows the user-facing hint from
-            // `get_notification_state`.
+            // A suppressed toast still reports success, so the outcome combines
+            // the API result with the shell state observed *now*.
             let notify_state = crate::notify_state::query();
-            if !notify_state.allowed {
-                tracing::warn!(
-                    "alert {} fired but notifications are suppressed ({}): {}",
-                    event.event_id,
-                    notify_state.reason,
-                    notify_state.detail
-                );
-            } else {
+            let (result, error_text): (&str, Option<String>) = match &notify_result {
+                Ok(()) => match notify_state.verdict.as_str() {
+                    "allowed" => ("accepted", None),
+                    "restricted" => ("suppressed", Some(notify_state.detail.clone())),
+                    _ => ("unknown", None),
+                },
+                Err(error) => ("failed", Some(error.to_string())),
+            };
+            db.mark_event_notified(&event.event_id, result, error_text.as_deref())?;
+            if result == "accepted" {
                 tracing::info!(
-                    "alert {} notification sent (state {})",
+                    "alert {} notification accepted (state {})",
                     event.event_id,
                     notify_state.reason
                 );
+            } else {
+                tracing::warn!(
+                    "alert {} notification {result} ({}): {}",
+                    event.event_id,
+                    notify_state.reason,
+                    error_text.as_deref().unwrap_or("no detail")
+                );
             }
-            match notify_result {
-                Ok(()) => {
-                    db.mark_event_notified(&event.event_id, true, None)?;
-                }
-                Err(error) => {
-                    db.mark_event_notified(&event.event_id, false, Some(&error.to_string()))?;
-                    tracing::warn!("notification failed: {error}");
-                }
-            }
+            event.notify_result = Some(result.to_string());
+            event.notified = result == "accepted";
+            event.notify_error = error_text;
             let _ = app.emit("alerts:triggered", &event);
             fired.push(event);
         } else if !condition && !rule.armed {

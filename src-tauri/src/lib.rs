@@ -176,6 +176,8 @@ pub fn run() {
             commands::set_alert_enabled,
             commands::delete_alert_rule,
             commands::list_alert_events,
+            commands::unread_alert_count,
+            commands::acknowledge_alerts,
             commands::get_settings,
             commands::update_settings,
             commands::get_window_state,

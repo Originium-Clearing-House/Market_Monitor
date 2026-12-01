@@ -109,6 +109,10 @@ export interface AlertEvent {
   ruleState: string;
   notified: boolean;
   notifyError: string | null;
+  /** accepted / failed / suppressed / unknown; null while in flight. */
+  notifyResult: string | null;
+  /** False until the user opens the alert and marks it read. */
+  acknowledged: boolean;
   quoteTimeMs: number | null;
   sourceId: string | null;
   createdAtMs: number;
@@ -219,6 +223,8 @@ export interface Diagnostics {
  */
 export interface NotificationState {
   allowed: boolean;
+  /** allowed / restricted / unknown. The UI should explain from this field. */
+  verdict: "allowed" | "restricted" | "unknown";
   /** Raw SHQueryUserNotificationState value; 0 when the probe failed. */
   code: number;
   reason:
@@ -229,9 +235,11 @@ export interface NotificationState {
     | "presentation"
     | "not_present"
     | "toasts_off"
+    | "app_disabled"
     | "unknown";
   detail: string;
   toastsEnabled: boolean | null;
+  appEnabled: boolean | null;
 }
 
 export interface Bootstrap {

@@ -24,11 +24,12 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/0001_initial_schema.sql"),
     ),
     ("0002", include_str!("../migrations/0002_quote_ohlc.sql")),
+    ("0003", include_str!("../migrations/0003_alert_unread.sql")),
 ];
 
 /// Latest applied revision. Backups record this value; a backup at an older
 /// revision is still restorable because the runner upgrades it on next open.
-pub const SCHEMA_VERSION: &str = "0002";
+pub const SCHEMA_VERSION: &str = "0003";
 
 /// The ordered migration list, exposed so the backup importer can validate an
 /// unknown file against the *real* schema chain instead of trusting a version
@@ -597,8 +598,9 @@ impl Database {
         conn.execute(
             "INSERT INTO alert_events
                (event_id, rule_id, instrument_id, kind, threshold, trigger_price, trigger_time_ms,
-                rule_state, notified, notify_error, quote_time_ms, source_id, created_at_ms)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+                rule_state, notified, notify_error, quote_time_ms, source_id, created_at_ms,
+                acknowledged, notify_result)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
             params![
                 event.event_id,
                 event.rule_id,
@@ -612,19 +614,70 @@ impl Database {
                 event.notify_error,
                 event.quote_time_ms,
                 event.source_id,
-                event.created_at_ms
+                event.created_at_ms,
+                event.acknowledged as i64,
+                event.notify_result
             ],
         )?;
         Ok(())
     }
 
-    pub fn mark_event_notified(&self, event_id: &str, ok: bool, error: Option<&str>) -> AppResult<()> {
+    /// Records the *request* outcome. `accepted` means the shell took the toast,
+    /// never that the user saw it; `suppressed` means the OS or the app switch
+    /// intentionally blocked it.
+    pub fn mark_event_notified(
+        &self,
+        event_id: &str,
+        result: &str,
+        error: Option<&str>,
+    ) -> AppResult<()> {
         let conn = self.lock()?;
         conn.execute(
-            "UPDATE alert_events SET notified = ?1, notify_error = ?2 WHERE event_id = ?3",
-            params![ok as i64, error, event_id],
+            "UPDATE alert_events
+                SET notified = ?1, notify_error = ?2, notify_result = ?3,
+                    notify_requested_at_ms = ?4
+              WHERE event_id = ?5",
+            params![
+                (result == "accepted") as i64,
+                error,
+                result,
+                now_ms(),
+                event_id
+            ],
         )?;
         Ok(())
+    }
+
+    /// Number of events the user has not acknowledged yet.
+    pub fn unacknowledged_count(&self) -> AppResult<i64> {
+        let conn = self.lock()?;
+        Ok(conn.query_row(
+            "SELECT COUNT(*) FROM alert_events WHERE acknowledged = 0",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Marks every unread event (or only `ids`) as acknowledged.
+    pub fn acknowledge_events(&self, ids: Option<&[String]>) -> AppResult<usize> {
+        let conn = self.lock()?;
+        match ids {
+            Some(list) if !list.is_empty() => {
+                let mut changed = 0usize;
+                for id in list {
+                    changed += conn.execute(
+                        "UPDATE alert_events SET acknowledged = 1 WHERE event_id = ?1",
+                        params![id],
+                    )?;
+                }
+                Ok(changed)
+            }
+            Some(_) => Ok(0),
+            None => Ok(conn.execute(
+                "UPDATE alert_events SET acknowledged = 1 WHERE acknowledged = 0",
+                [],
+            )?),
+        }
     }
 
     pub fn alert_events(&self, instrument_id: Option<&str>, limit: i64) -> AppResult<Vec<AlertEvent>> {
@@ -634,7 +687,7 @@ impl Database {
             let mut stmt = conn.prepare(
                 "SELECT event_id, rule_id, instrument_id, kind, threshold, trigger_price,
                         trigger_time_ms, rule_state, notified, notify_error, quote_time_ms,
-                        source_id, created_at_ms
+                        source_id, created_at_ms, acknowledged, notify_result
                  FROM alert_events WHERE instrument_id = ?1
                  ORDER BY trigger_time_ms DESC LIMIT ?2",
             )?;
@@ -646,7 +699,7 @@ impl Database {
             let mut stmt = conn.prepare(
                 "SELECT event_id, rule_id, instrument_id, kind, threshold, trigger_price,
                         trigger_time_ms, rule_state, notified, notify_error, quote_time_ms,
-                        source_id, created_at_ms
+                        source_id, created_at_ms, acknowledged, notify_result
                  FROM alert_events ORDER BY trigger_time_ms DESC LIMIT ?1",
             )?;
             out.extend(
@@ -940,6 +993,8 @@ fn map_alert_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<AlertEvent> {
         quote_time_ms: row.get(10)?,
         source_id: row.get(11)?,
         created_at_ms: row.get(12)?,
+        acknowledged: row.get::<_, i64>(13)? == 1,
+        notify_result: row.get(14)?,
     })
 }
 
@@ -1015,6 +1070,134 @@ impl Database {
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "btmm-ds04-{tag}-{}",
+                uuid::Uuid::new_v4()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn old_event(id: &str) -> AlertEvent {
+        AlertEvent {
+            event_id: id.into(),
+            rule_id: "rule-1".into(),
+            instrument_id: "xauusd".into(),
+            kind: "price_above".into(),
+            threshold: "2100".into(),
+            trigger_price: "2150".into(),
+            trigger_time_ms: 1_700_000_000_000,
+            rule_state: "TRIGGERED".into(),
+            notified: true,
+            notify_error: None,
+            notify_result: None,
+            acknowledged: false,
+            quote_time_ms: Some(1_700_000_000_000),
+            source_id: Some("sina".into()),
+            created_at_ms: 1_700_000_000_000,
+        }
+    }
+
+    #[test]
+    fn t23_upgrade_does_not_flood_history_with_unread_events() {
+        let temp = TempDir::new("t23a");
+        let path = temp.path().join("legacy.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            for (_, sql) in migrations().iter().take(2) {
+                conn.execute_batch(sql).unwrap();
+            }
+            // A row written by 1.2.0, before the acknowledged column existed.
+            conn.execute(
+                "INSERT INTO alert_events
+                   (event_id, rule_id, instrument_id, kind, threshold, trigger_price,
+                    trigger_time_ms, rule_state, notified, notify_error, quote_time_ms,
+                    source_id, created_at_ms)
+                 VALUES ('legacy-1','r','xauusd','price_above','2100','2150',1,'TRIGGERED',1,NULL,1,'sina',1)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = Database::open(&path).expect("0003 must apply to a 1.2.0 database");
+        let events = db.alert_events(None, 10).unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(
+            events[0].acknowledged,
+            "history must stay acknowledged after the upgrade"
+        );
+        assert_eq!(db.unacknowledged_count().unwrap(), 0);
+    }
+
+    #[test]
+    fn t23_unread_survives_reopen_and_new_events_stay_unread() {
+        let temp = TempDir::new("t23b");
+        let path = temp.path().join("unread.db");
+        let db = Database::open(&path).unwrap();
+        db.insert_alert_event(&old_event("e1")).unwrap();
+        assert_eq!(db.unacknowledged_count().unwrap(), 1);
+
+        // Acknowledge, then a later event must still be unread.
+        assert_eq!(db.acknowledge_events(None).unwrap(), 1);
+        assert_eq!(db.unacknowledged_count().unwrap(), 0);
+
+        db.insert_alert_event(&old_event("e2")).unwrap();
+        assert_eq!(db.unacknowledged_count().unwrap(), 1);
+        drop(db);
+
+        // Reopen: unread state is stored, not in memory.
+        let reopened = Database::open(&path).unwrap();
+        assert_eq!(reopened.unacknowledged_count().unwrap(), 1);
+        let events = reopened.alert_events(None, 10).unwrap();
+        assert_eq!(events.len(), 2);
+        assert!(events
+            .iter()
+            .any(|event| event.event_id == "e2" && !event.acknowledged));
+    }
+
+    #[test]
+    fn t22_notification_result_is_stored_consistently() {
+        let temp = TempDir::new("t22");
+        let db = Database::open(&temp.path().join("notify.db")).unwrap();
+        db.insert_alert_event(&old_event("n1")).unwrap();
+
+        db.mark_event_notified("n1", "suppressed", Some("系统安静时段"))
+            .unwrap();
+        let stored = db.alert_events(None, 10).unwrap();
+        assert_eq!(stored[0].notify_result.as_deref(), Some("suppressed"));
+        assert!(
+            !stored[0].notified,
+            "suppressed must not look like a delivered notification"
+        );
+        assert_eq!(stored[0].notify_error.as_deref(), Some("系统安静时段"));
+
+        db.mark_event_notified("n1", "accepted", None).unwrap();
+        let accepted = db.alert_events(None, 10).unwrap();
+        assert_eq!(accepted[0].notify_result.as_deref(), Some("accepted"));
+        assert!(accepted[0].notified);
     }
 }
 

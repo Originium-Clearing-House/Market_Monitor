@@ -59,6 +59,8 @@ interface AppStore {
   diagnostics: Diagnostics | null;
   /** Whether Windows will actually show a toast right now. */
   notificationState: NotificationState | null;
+  /** Alerts triggered since the user last opened/marked the alert panel. */
+  unreadAlerts: number;
   collector: CollectorState | null;
 
   panel: PanelKind;
@@ -102,6 +104,8 @@ interface AppStore {
   restoreBackup: (path: string) => Promise<void>;
   loadDiagnostics: () => Promise<void>;
   loadNotificationState: () => Promise<void>;
+  loadUnreadAlerts: () => Promise<void>;
+  acknowledgeAlerts: () => Promise<void>;
 
   exportData: (instrumentIds: string[], fromMs: number, toMs: number, format: "csv" | "xlsx") => Promise<void>;
 }
@@ -127,6 +131,7 @@ export const useApp = create<AppStore>((set, get) => ({
   backups: [],
   diagnostics: null,
   notificationState: null,
+  unreadAlerts: 0,
   collector: null,
 
   panel: "none",
@@ -157,6 +162,7 @@ export const useApp = create<AppStore>((set, get) => ({
       void get().loadAlerts();
       void get().loadBackups();
       void get().loadNotificationState();
+      void get().loadUnreadAlerts();
     } catch (error) {
       set({ ready: true, error: quoteError(error) });
     }
@@ -182,11 +188,14 @@ export const useApp = create<AppStore>((set, get) => ({
         }
       },
       onAlert: (event) => {
-        set({ events: [event, ...get().events].slice(0, 500) });
+        set({
+          events: [event, ...get().events].slice(0, 500),
+          unreadAlerts: get().unreadAlerts + 1,
+        });
         // A suppressed toast reports success, so say so in the in-app toast
         // instead of letting the user believe the alert was delivered.
         const state = get().notificationState;
-        const silenced = state !== null && !state.allowed;
+        const silenced = state !== null && state.verdict === "restricted";
         get().showToast(
           silenced
             ? `预警触发：${event.triggerPrice}（系统通知已静音，仅应用内提示）`
@@ -474,6 +483,27 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ notificationState });
     } catch {
       /* the probe is advisory; a failure must not break the window */
+    }
+  },
+
+  loadUnreadAlerts: async () => {
+    try {
+      const unreadAlerts = await api.unreadAlertCount();
+      set({ unreadAlerts });
+    } catch {
+      /* count is cosmetic; never break the window over it */
+    }
+  },
+
+  acknowledgeAlerts: async () => {
+    try {
+      await api.acknowledgeAlerts();
+      set({
+        unreadAlerts: 0,
+        events: get().events.map((event) => ({ ...event, acknowledged: true })),
+      });
+    } catch (error) {
+      get().showToast(`标记已读失败：${quoteError(error)}`, "error");
     }
   },
 

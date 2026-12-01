@@ -106,8 +106,14 @@ pub struct AlertEvent {
     pub trigger_price: String,
     pub trigger_time_ms: i64,
     pub rule_state: String,
+    /// True only when the shell accepted the request. This is not delivery:
+    /// Focus Assist or the app-level switch can still swallow the toast.
     pub notified: bool,
     pub notify_error: Option<String>,
+    /// accepted / failed / suppressed / unknown (null while the request is in
+    /// flight or for rows created before revision 0003).
+    pub notify_result: Option<String>,
+    pub acknowledged: bool,
     pub quote_time_ms: Option<i64>,
     pub source_id: Option<String>,
     pub created_at_ms: i64,
