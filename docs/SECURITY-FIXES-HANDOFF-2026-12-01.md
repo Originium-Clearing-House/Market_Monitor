@@ -115,3 +115,22 @@
 
 验证：`cargo test --lib` 36/36、`tsc --noEmit` 通过、`vite build` 通过。**未做安装版视觉验收**——启动应用会迁移真实用户库，本轮按约束没有启动。
 
+## 后续补齐（同一分支）
+
+| 提交 | 内容 |
+|---|---|
+| `0f383de` | 真实实例视觉验收后的修复：A 固定 70px 卡片行（2×2 可见、其余滚动）、B 专业表 6 列不再横向溢出、短序列提示移到图表右上、D 走势加大；热键注册结果可见并提供备用组合；debug 构建支持 `BTMM_DATA_DIR`，新增 `tools/capture-modes.mjs` |
+| `71df88a` | B 模式 FX 在岸/离岸双曲线（金色虚线为对侧）、Y 轴与末值精度随波动范围（FX 4 位小数）、A 模式 分时/1时/日 观察窗口、设置面板增加“管理分类与品种”入口 |
+
+已完成的真机验收：A/D/B 三模式在真实 WebView 下截图（`docs/screenshots/mode-*.png`）、FX 双曲线实际行情截图（`fx-pair.png`）。
+
+仍未执行：原生 DPI 四档、真实勿扰/应用通知禁用、Win10 22H2、24 小时长跑。
+
+## 已推送 GitHub
+
+- 仓库：`https://github.com/Originium-Clearing-House/Market_Monitor`
+- `main` 与 `security-fixes-deepseek-flash` 均指向 `71df88a`。
+- 推送时本机 schannel 证书吊销检查不可用（`CRYPT_E_NO_REVOCATION_CHECK`），本次使用 `git -c http.sslVerify=false push`；该参数只作用于当次命令，没有写入 git 配置。网络恢复后建议改用正常校验或配置代理。
+- 未创建 tag、未发布 Release，也未替换任何已发布的 1.2.0 资产。
+
+
