@@ -160,9 +160,11 @@
 
 ### 11.1 DPI / device-pixel-ratio
 
-环境限制：系统级缩放改动需要写 `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers` 并**注销重新登录**，本会话既非提权也不能注销（会中断 DSH 会话）。因此采用等价验证：**保持窗口逻辑尺寸不变，只改 `deviceScaleFactor`**——真实 per-monitor DPI 变化正是"逻辑尺寸不变、物理像素改变"，两者的页面表现一致（差异只在字体栅格化与 1px 边框的物理宽度）。
+环境限制：系统级缩放改动需要写 `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers` 并**注销重新登录**，本会话既非提权也不能注销（会中断 DSH 会话）。因此采用 WebView 等价验证：**保持窗口逻辑尺寸不变，只改 `deviceScaleFactor`**，测 CSS 布局在 100/125/150/200% 下是否溢出。
 
-工具：`node tools/check-dpi.mjs 9222 docs/screenshots/dpi-report.json`（`tools/check-dpi.mjs`，逐档设 `Emulation.setDeviceMetricsOverride` 后测 DOM）。
+> **勘误（2026-12-01 审查）**：CDP `deviceScaleFactor` 只覆盖 CSS 布局，**不能证明** Windows 原生窗口尺寸、WebView2 物理 backing store、`WM_DPICHANGED` 处理或字体重栅格化。因此本节只能称“WebView 布局检查通过”，**不能**称“DPI 四档通过”。原生 100/125/150/200% 仍是未执行项（见 §7）。
+
+工具：`node tools/check-webview-layout.mjs 9222 docs/screenshots/webview-layout-report.json`（逐档设 `Emulation.setDeviceMetricsOverride`，断言 DPR、必需节点、横向裁切、越界与数字裁切，失败退出码 1；调试端口不可达退出码 2）。人为失败样例：`node tools/check-webview-layout.mjs 9222 --inject-failure` 必须返回 1。
 
 | 缩放 | A 380×280 | D 460×340 | B 1040×680 |
 |---|---|---|---|
@@ -171,17 +173,21 @@
 | 150% | 通过 | 通过 | 通过 |
 | 200% | 通过 | 通过 | 通过 |
 
+> 上表仅为 **2026-11-30 旧工具**的 CDP 结果，保留作历史对照；它没有 DPR 断言、没有失败退出码，也没有数字裁切检查。新工具 `check-webview-layout.mjs` 在 v1.2.1 中补齐这些门槛，本轮**未再次运行**（需要启动带调试端口的应用）。
+
 判据：`scrollsX`（真正出现横向滚动的容器）为空、`outOfViewport`（元素超出视口）为空、`docOverflowX = 0`；`decorationOverflow` 只出现在 `.chart/.detail__main/.detail__chart-wrap`，来源是 `.chart::before` 的金色光晕（`overflow: visible`，被 `.shell__content` 裁切，不遮挡内容）。
 
-结论：**四档页面布局全部通过**；真实 100/125/200% 的系统级切换仍未执行（见 §7），需在有权限且可注销的环境补一次。
+结论：**四档 WebView CSS 布局未发现溢出**；原生 100/125/200% 的系统级切换**未执行**（见 §7），需在有权限且可注销的环境补一次。不得用本节结论替代原生 DPI 验收。
 
 ### 11.2 通知被静音时的应用内提示（OPEN-ALT-03）
 
 | # | 项目 | 结果 | 证据 |
 |---|---|---|---|
-| 11.2.1 | 探测 API | 通过 | `get_notification_state` 调用 `SHQueryUserNotificationState` + 读 `NOC_GLOBAL_SETTING_TOASTS_ENABLED`；`cargo test --lib` 覆盖 `ok/quiet_time/toasts_off/busy/fullscreen/unknown` 判定（unknown 仍尝试通知，不误静音） |
-| 11.2.2 | 静音时按钮角标 | 通过 | `BTMM_NOTIFY_STATE_OVERRIDE=quiet_time` 启动 → `.icon-button[data-notify="muted"]` 存在；`title` = 「系统通知已静音：系统处于「勿扰 / 专注助手」模式，通知不会弹出（预警仍会在窗口内提示）」 |
-| 11.2.3 | 预警面板横幅 | 通过 | 面板顶部 `.notify-banner` 文本：「系统通知当前弹不出来 / 系统处于「勿扰 / 专注助手」模式，通知不会弹出。规则仍然生效，触发时只在窗口内提示；需要系统弹窗请在「设置 → 系统 → 通知」允许本应用。」截图 `v5-notify-muted.png` |
+| 11.2.1 | 探测 API | 通过 | `get_notification_state` 调用 `SHQueryUserNotificationState` + 读 `NOC_GLOBAL_SETTING_TOASTS_ENABLED` 与本应用 `Enabled`；`cargo test --lib` 覆盖 `ok/quiet_time/toasts_off/app_disabled/busy/fullscreen/unknown` |
+| 11.2.2 | 静音时按钮角标 | 通过（旧文案已勘误） | `BTMM_NOTIFY_STATE_OVERRIDE=quiet_time` 是**调试构建**钩子；v1.2.1 起 release 不读取该变量。新文案为「系统通知受限：系统报告处于安静时段（旧 Focus Assist 状态），通知可能被抑制（预警仍会在窗口内提示）」，不再断言“通知不会弹出” |
+| 11.2.3 | 预警面板横幅 | 通过（旧文案已勘误） | 旧横幅称“勿扰 / 专注助手，通知不会弹出”，把 `QUNS_QUIET_TIME` 当成了现代勿扰开关。v1.2.1 改为按 `verdict=restricted` 显示，并区分 `app_disabled` / `toasts_off` / `quiet_time` 三种原因 |
+
+> **勘误（2026-12-01）**：`QUNS_QUIET_TIME` 的微软文档语义是 "quiet time"，不能等同于 Windows 11 的“勿扰/Focus”。旧版本把它写死为“通知不会弹出”，属于凭同名词猜语义。v1.2.1 起只写“可能被抑制”，并新增应用级开关读取；真实勿扰/应用禁用仍属未执行的真机验收。
 | 11.2.4 | 预警 toast 文案 | 通过（代码路径） | 静音时 `预警触发：<价>（系统通知已静音，仅应用内提示）`；本轮未构造真实触发事件 |
 | 11.2.5 | 正常状态 | 通过 | 不设覆盖值启动 → `allowed=true`，无角标、无横幅 |
 | 11.2.6 | 后端日志 | 通过（代码路径） | 静音时 `alert … fired but notifications are suppressed (reason)`，正常时 `notification sent (state ok)` |

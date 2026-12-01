@@ -45,7 +45,7 @@
 - **E-27**：`Ctrl+1/2/3` 与浏览器标签切换同键，但本应用是 WebView 窗口无标签，不冲突。
 - **E-29**：`PriceChart` 用 `React.lazy` + `Suspense`；`echarts.use([...])` 只注册 8 个模块。
 - **E-30**：判定入口 `notify_state::query()`，返回 `{allowed, code, reason, detail, toastsEnabled}`；`reason` 取值 `ok / quiet_time / busy / fullscreen / presentation / not_present / toasts_off / unknown`。`unknown` 时 `allowed = true`（宁可弹不出来，也不要静默丢弃预警）。验收钩子 `BTMM_NOTIFY_STATE_OVERRIDE` 只用于没有真实勿扰环境的场景。
-- **E-31**：工具 `tools/check-dpi.mjs`；判据是 `scrollsX` 与 `outOfViewport` 为空，`decorationOverflow`（`overflow: visible` 的光晕）不计为缺陷。
+- **E-31**：工具 `tools/check-webview-layout.mjs`（原 `check-dpi.mjs`，2026-12-01 更名）。判据是 DPR 与档位一致、必需节点存在、`scrollsX` 与 `outOfViewport` 为空、数字不被裁切；`decorationOverflow`（`overflow: visible` 的光晕）不计为缺陷。任一断言失败退出码 1，调试端口不可达退出码 2；`--inject-failure` 用于证明脚本会真的变红。该工具只验证 WebView CSS 布局，**不能**替代原生 DPI 验收。
 
 ## 与产品已确认事项的冲突检查
 

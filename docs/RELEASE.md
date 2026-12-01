@@ -35,7 +35,7 @@
 ## 1.2.0 的新增
 
 - **通知被静音时不再"静默丢预警"**：新增 `get_notification_state`，用 `SHQueryUserNotificationState`（勿扰 / 专注助手 / 全屏 / 演示 / 锁屏）+ 通知总开关判断当前能否弹窗；不能弹时预警按钮带角标、预警面板顶部说明原因与开启路径、触发时的应用内 toast 追加"（系统通知已静音，仅应用内提示）"。
-- **DPI 验收工具** `tools/check-dpi.mjs`：四档缩放 × 三模式测横向滚动与越界（结果见 `docs/screenshots/dpi-report.json`）。
+- **DPI 验收工具** `tools/check-webview-layout.mjs`：四档缩放 × 三模式测横向滚动与越界（结果见 `docs/screenshots/dpi-report.json`）。
 - 专业视图 9 列最小宽度 660 → 636 px，1040×680 默认窗口下不再出现横向滚动条。
 
 ## 已知限制

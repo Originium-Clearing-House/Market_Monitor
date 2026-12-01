@@ -30,7 +30,7 @@
 | 7 | A 模式 sparkline | 完成 | 34×12、stroke 1px、`<3` 点不画；只用本次运行内观察到的价格，切换模式不丢、重启即空 |
 | 8 | 深浅色逐屏截图验收 + 对比度 | 完成 | `v5-a-dark/light`、`v5-b-pro-dark/light`、`v5-d-dark/light`、`v5-panel-dark/light` |
 | 9 | 键盘可达 | 完成 | `Ctrl+1/2/3` 切模式、`↑↓` 选品种、`Enter` 进详情、`Esc` 关面板；输入框内不抢键 |
-| 10 | **DPI 100/125/150/200%** | 完成（等价验证） | `tools/check-dpi.mjs` 四档 × 三模式：无横向滚动、无越界（`docs/screenshots/dpi-report.json`）；系统级切换需注销，见 `TEST_PLAN` §11.1 |
+| 10 | **DPI 100/125/150/200%** | 部分完成：WebView 布局检查通过；原生切换**未执行** | `tools/check-webview-layout.mjs` 四档 × 三模式：无横向滚动、无越界（`docs/screenshots/dpi-report.json`，v1.2.0 旧工具结果）；新工具补 DPR/必需节点/数字裁切断言与失败退出码，但本轮未再运行。原生 DPI 需可注销环境，见 `TEST_PLAN` §11.1 勘误 |
 | 11 | **通知被静音时的应用内提示**（OPEN-ALT-03） | 完成 | `get_notification_state` 探测勿扰/通知总开关；角标 + 预警面板横幅 + toast 追加说明；`TEST_PLAN` §11.2 |
 
 ## 下一阶段（按优先级）
