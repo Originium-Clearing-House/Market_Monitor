@@ -51,7 +51,7 @@ fn parse_shortcut(value: &str, fallback: Shortcut) -> Shortcut {
     Shortcut::from_str(value).unwrap_or(fallback)
 }
 
-fn register_hotkeys(app: &AppHandle, settings: &AppSettings) {
+pub fn register_hotkeys(app: &AppHandle, settings: &AppSettings) {
     let show_hide = parse_shortcut(&settings.hotkey_show_hide, Shortcut::new(
         Some(
             tauri_plugin_global_shortcut::Modifiers::CONTROL
@@ -68,8 +68,16 @@ fn register_hotkeys(app: &AppHandle, settings: &AppSettings) {
     ));
 
     let shortcuts = app.global_shortcut();
+    // Settings can change at runtime, so drop every previous registration first.
+    let _ = shortcuts.unregister_all();
 
-    if let Err(error) = shortcuts.on_shortcut(show_hide, |app, _shortcut, event| {
+    let mut status = crate::models::HotkeyStatus {
+        show_hide: settings.hotkey_show_hide.clone(),
+        click_through: settings.hotkey_click_through.clone(),
+        ..Default::default()
+    };
+
+    match shortcuts.on_shortcut(show_hide, |app, _shortcut, event| {
         if event.state != ShortcutState::Pressed {
             return;
         }
@@ -84,11 +92,15 @@ fn register_hotkeys(app: &AppHandle, settings: &AppSettings) {
             }
         }
     }) {
-        // Not fatal: another program may own the combination (OPEN-SYS-01).
-        tracing::warn!("show/hide hotkey registration failed: {error}");
+        Ok(()) => status.show_hide_ok = true,
+        Err(error) => {
+            // Not fatal: another program may own the combination (OPEN-SYS-01).
+            tracing::warn!("show/hide hotkey registration failed: {error}");
+            status.error = Some(format!("显示/隐藏快捷键注册失败：{error}"));
+        }
     }
 
-    if let Err(error) = shortcuts.on_shortcut(click_through, |app, _shortcut, event| {
+    match shortcuts.on_shortcut(click_through, |app, _shortcut, event| {
         if event.state != ShortcutState::Pressed {
             return;
         }
@@ -109,7 +121,20 @@ fn register_hotkeys(app: &AppHandle, settings: &AppSettings) {
         }
         let _ = app.emit("window:changed", ());
     }) {
-        tracing::warn!("click-through hotkey registration failed: {error}");
+        Ok(()) => status.click_through_ok = true,
+        Err(error) => {
+            tracing::warn!("click-through hotkey registration failed: {error}");
+            status.error = Some(match status.error.take() {
+                Some(previous) => format!("{previous}；鼠标穿透快捷键注册失败：{error}"),
+                None => format!("鼠标穿透快捷键注册失败：{error}"),
+            });
+        }
+    }
+
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut slot) = state.hotkeys.lock() {
+            *slot = status;
+        }
     }
 
     tracing::info!("global shortcuts registered");
@@ -192,6 +217,7 @@ pub fn run() {
             commands::restore_backup,
             commands::export_quotes,
             commands::get_diagnostics,
+            commands::get_hotkey_status,
             commands::get_notification_state,
             commands::set_autostart,
             commands::apply_retention_now,
@@ -201,11 +227,28 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
 
-            let data_dir = app
-                .path()
-                .app_data_dir()
-                .unwrap_or_else(|_| std::path::PathBuf::from("."));
-            let log_dir = app.path().app_log_dir().unwrap_or_else(|_| data_dir.clone());
+            // Debug builds may point at a throwaway data directory so acceptance
+            // runs never touch the real profile. A release binary always uses
+            // the real app data directory.
+            let override_dir = if cfg!(debug_assertions) {
+                std::env::var("BTMM_DATA_DIR")
+                    .ok()
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+                    .map(std::path::PathBuf::from)
+            } else {
+                None
+            };
+            let data_dir = override_dir.clone().unwrap_or_else(|| {
+                app.path()
+                    .app_data_dir()
+                    .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            });
+            let log_dir = if override_dir.is_some() {
+                data_dir.join("logs")
+            } else {
+                app.path().app_log_dir().unwrap_or_else(|_| data_dir.clone())
+            };
             init_logging(&log_dir);
 
             let db_path = data_dir.join("btmm.db");
@@ -247,6 +290,7 @@ pub fn run() {
                 window: Mutex::new(window_state.clone()),
                 effect: Mutex::new((false, "none".into(), None)),
                 collector: Mutex::new(None),
+                hotkeys: Mutex::new(crate::models::HotkeyStatus::default()),
                 db_path: db_path.clone(),
                 log_dir: log_dir.clone(),
                 ready: AtomicBool::new(true),

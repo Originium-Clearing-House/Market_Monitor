@@ -8,6 +8,7 @@ import {
   type AlertKind,
   type AppSettings,
   type Category,
+  type HotkeyStatus,
   type Instrument,
 } from "@/types";
 
@@ -142,6 +143,18 @@ export function SettingsPanel() {
   useEffect(() => {
     void loadDiagnostics();
   }, [loadDiagnostics]);
+
+  const [hotkeys, setHotkeys] = useState<HotkeyStatus | null>(null);
+  const refreshHotkeys = async () => {
+    try {
+      setHotkeys(await api.hotkeyStatus());
+    } catch {
+      /* advisory only */
+    }
+  };
+  useEffect(() => {
+    void refreshHotkeys();
+  }, []);
 
   if (!draft) return null;
 
@@ -282,8 +295,37 @@ export function SettingsPanel() {
             />
           </Field>
           <p className="hint">
-            修改后需重启应用生效；若被其它程序占用，注册会失败并在日志中记录。
+            修改后立即重新注册；若被其它程序占用，下方会显示冲突原因，并给出可直接使用的备用组合。
           </p>
+          {hotkeys && (!hotkeys.showHideOk || !hotkeys.clickThroughOk) && (
+            <div className="notify-banner" data-tone="warn" role="status">
+              <strong>快捷键注册失败</strong>
+              <span>
+                {hotkeys.error ?? "组合可能已被其它程序占用"}。
+                可改用下面的备用组合，保存后立即生效。
+              </span>
+              <div className="hotkey-alternatives">
+                {!hotkeys.showHideOk && (
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => patch({ hotkeyShowHide: "Ctrl+Alt+Shift+G" })}
+                  >
+                    显示/隐藏 → Ctrl+Alt+Shift+G
+                  </button>
+                )}
+                {!hotkeys.clickThroughOk && (
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => patch({ hotkeyClickThrough: "Ctrl+Alt+Shift+P" })}
+                  >
+                    鼠标穿透 → Ctrl+Alt+Shift+P
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </Section>
 
         {diagnostics && (
@@ -310,7 +352,14 @@ export function SettingsPanel() {
         <button type="button" className="ghost-button" onClick={() => setDraft(settings)}>
           还原
         </button>
-        <button type="button" className="primary-button" onClick={() => void saveSettings(draft)}>
+        <button
+          type="button"
+          className="primary-button"
+          onClick={async () => {
+            await saveSettings(draft);
+            void refreshHotkeys();
+          }}
+        >
           保存设置
         </button>
       </footer>

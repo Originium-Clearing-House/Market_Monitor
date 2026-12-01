@@ -308,15 +308,21 @@ export function GlassView() {
           )}
         </div>
         <div className="glass__hero-chart">
-          <Sparkline
-            values={history[item.instrumentId] ?? []}
-            width={392}
-            height={78}
-            tone={tone}
-            title={`${item.displayName}：本次运行内累积 ${
-              (history[item.instrumentId] ?? []).length
-            } 个价格点（非历史曲线）`}
-          />
+          {(history[item.instrumentId] ?? []).length < 3 ? (
+            <span className="glass__hero-hint">
+              本次运行内走势点不足 3 个，采集几次后自动出现
+            </span>
+          ) : (
+            <Sparkline
+              values={history[item.instrumentId] ?? []}
+              width={392}
+              height={112}
+              tone={tone}
+              title={`${item.displayName}：本次运行内累积 ${
+                (history[item.instrumentId] ?? []).length
+              } 个价格点（非历史曲线）`}
+            />
+          )}
         </div>
         <div className="glass__hero-meta">
           <span>{referenceLabel(quote?.referenceType)}：{quote?.referencePrice ?? "—"}</span>
@@ -771,9 +777,6 @@ function ProfessionalTable({
         <span>买</span>
         <span>卖</span>
         <span>量</span>
-        <span>开</span>
-        <span>高</span>
-        <span>低</span>
       </div>
       <div className="pro__body">
         {rows.length === 0 ? (
@@ -811,9 +814,6 @@ function ProfessionalTable({
               <span className="pro__num">{priceOrDash(quote?.bid)}</span>
               <span className="pro__num">{priceOrDash(quote?.ask)}</span>
               <span className="pro__num">{compactNumber(quote?.volume)}</span>
-              <span className="pro__num">{priceOrDash(quote?.open)}</span>
-              <span className="pro__num">{priceOrDash(quote?.high)}</span>
-              <span className="pro__num">{priceOrDash(quote?.low)}</span>
             </button>
           ))
         )}

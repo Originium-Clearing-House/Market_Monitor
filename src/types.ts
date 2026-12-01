@@ -242,6 +242,15 @@ export interface NotificationState {
   appEnabled: boolean | null;
 }
 
+/** Whether each global shortcut actually registered (a conflict is not fatal). */
+export interface HotkeyStatus {
+  showHide: string;
+  showHideOk: boolean;
+  clickThrough: string;
+  clickThroughOk: boolean;
+  error: string | null;
+}
+
 export interface Bootstrap {
   version: string;
   settings: AppSettings;

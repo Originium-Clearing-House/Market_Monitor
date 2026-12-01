@@ -370,7 +370,7 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
         </div>
       )}
       {thin && !loading && (
-        <div className="chart__overlay" style={{ inset: "auto 0 24px", justifyItems: "center" }}>
+        <div className="chart__overlay chart__overlay--thin">
           数据积累中（{bars.length} 个点）——刚安装时曲线较短属于正常
         </div>
       )}

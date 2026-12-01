@@ -266,3 +266,16 @@ pub struct Bootstrap {
 }
 
 
+
+/// Whether each configured global shortcut actually registered. Another program
+/// may already own the combination, and the OS reports that as a silent failure
+/// unless we surface it.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyStatus {
+    pub show_hide: String,
+    pub show_hide_ok: bool,
+    pub click_through: String,
+    pub click_through_ok: bool,
+    pub error: Option<String>,
+}

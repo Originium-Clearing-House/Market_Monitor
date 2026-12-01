@@ -16,6 +16,7 @@ import type {
   Diagnostics,
   ExportFilter,
   FxSpread,
+  HotkeyStatus,
   Instrument,
   NotificationState,
   QuoteView,
@@ -109,6 +110,7 @@ export const api = {
   exportQuotes: (filter: ExportFilter) => invoke<string>("export_quotes", { filter }),
 
   diagnostics: () => invoke<Diagnostics>("get_diagnostics"),
+  hotkeyStatus: () => invoke<HotkeyStatus>("get_hotkey_status"),
   notificationState: () => invoke<NotificationState>("get_notification_state"),
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
   applyRetentionNow: () => invoke<number>("apply_retention_now"),

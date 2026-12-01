@@ -32,6 +32,7 @@ pub struct AppState {
     pub window: Mutex<UiWindowState>,
     pub effect: Mutex<(bool, String, Option<String>)>,
     pub collector: Mutex<Option<Collector>>,
+    pub hotkeys: Mutex<HotkeyStatus>,
     pub db_path: PathBuf,
     pub log_dir: PathBuf,
     pub ready: AtomicBool,
@@ -344,6 +345,15 @@ pub fn get_settings(state: State<'_, AppState>) -> AppResult<AppSettings> {
 }
 
 #[tauri::command]
+pub fn get_hotkey_status(state: State<'_, AppState>) -> HotkeyStatus {
+    state
+        .hotkeys
+        .lock()
+        .map(|status| status.clone())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
 pub fn update_settings(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -424,6 +434,12 @@ pub fn update_settings(
     }
 
     let _ = app.emit("settings:changed", &next);
+
+    // Hotkeys can be edited in this same panel; re-register so a new combination
+    // takes effect immediately and a conflict is reported instead of silently
+    // leaving the old shortcut bound.
+    crate::register_hotkeys(&app, &next);
+
     Ok(next)
 }
 
