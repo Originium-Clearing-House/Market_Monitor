@@ -1,7 +1,7 @@
 {
   "name": "bt-market-monitor",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "BT Market Monitor - local Windows desktop multi-instrument market monitor",
   "packageManager": "pnpm@9.12.0",

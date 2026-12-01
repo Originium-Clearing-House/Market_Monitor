@@ -1254,7 +1254,7 @@ input[type="range"] {
   align-items: center;
   gap: 4px;
   padding: 0 8px;
-  min-width: 660px;
+  min-width: 636px;
 }
 
 .pro__head {
@@ -1274,7 +1274,7 @@ input[type="range"] {
 .pro__body {
   flex: 1 1 auto;
   min-height: 0;
-  min-width: 660px;
+  min-width: 636px;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -1366,7 +1366,7 @@ input[type="range"] {
   justify-content: space-between;
   gap: 8px;
   flex: 0 0 auto;
-  min-width: 660px;
+  min-width: 636px;
   padding: 3px 8px;
   font-size: 9px;
   color: var(--ink-3);
@@ -2344,6 +2344,48 @@ html[data-theme="light"] .segmented {
 :where(button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 1px solid var(--gold);
   outline-offset: 1px;
+}
+
+/* ------------------------------------------- notification suppression (P1) -- */
+/*
+ * A toast muted by Windows still reports success, so the alert button carries a
+ * dot and the alerts panel explains why nothing popped up (OPEN-ALT-03).
+ */
+
+.icon-button[data-notify="muted"] {
+  position: relative;
+}
+
+.icon-button[data-notify="muted"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 6px var(--warn);
+}
+
+.notify-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0 10px;
+  padding: 8px 9px;
+  border: 1px solid var(--gold-line);
+  border-left: 2px solid var(--warn);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  font-size: 10px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.notify-banner strong {
+  font-size: 10.5px;
+  color: var(--warn);
 }
 
 @media (prefers-reduced-motion: reduce) {

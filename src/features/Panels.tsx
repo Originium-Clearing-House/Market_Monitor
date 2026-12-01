@@ -308,6 +308,7 @@ export function AlertsPanel() {
   const toggleAlert = useApp((s) => s.toggleAlert);
   const deleteAlert = useApp((s) => s.deleteAlert);
   const setPanel = useApp((s) => s.setPanel);
+  const notificationState = useApp((s) => s.notificationState);
 
   const [instrumentId, setInstrumentId] = useState(selectedId ?? instruments[0]?.instrumentId ?? "");
   const [kind, setKind] = useState<AlertKind>("price_above");
@@ -341,6 +342,15 @@ export function AlertsPanel() {
       </header>
 
       <div className="panel__body">
+        {notificationState && !notificationState.allowed && (
+          <div className="notify-banner" data-tone="warn" role="status">
+            <strong>系统通知当前弹不出来</strong>
+            <span>
+              {notificationState.detail}。规则仍然生效，触发时只在窗口内提示；
+              需要系统弹窗请在「设置 → 系统 → 通知」允许本应用。
+            </span>
+          </div>
+        )}
         <Section title="新建规则">
           <Field label="品种">
             <select value={instrumentId} onChange={(e) => setInstrumentId(e.target.value)}>

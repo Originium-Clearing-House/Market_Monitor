@@ -569,6 +569,15 @@ pub fn export_quotes(
 
 // --------------------------------------------------------------- diagnostics
 
+/// Whether a Windows toast can actually reach the user right now.
+///
+/// Suppressed notifications still report success to the caller, so the window
+/// asks first and falls back to an in-app banner (OPEN-ALT-03).
+#[tauri::command]
+pub fn get_notification_state() -> crate::notify_state::NotificationState {
+    crate::notify_state::query()
+}
+
 #[tauri::command]
 pub fn get_diagnostics(app: AppHandle, state: State<'_, AppState>) -> AppResult<Diagnostics> {
     let (quotes, alerts) = state.db.counts()?;

@@ -122,6 +122,24 @@ pub fn evaluate(
                 .title(&title)
                 .body(&body)
                 .show();
+            // A suppressed toast still reports success, so record the shell state
+            // in the log; the window shows the user-facing hint from
+            // `get_notification_state`.
+            let notify_state = crate::notify_state::query();
+            if !notify_state.allowed {
+                tracing::warn!(
+                    "alert {} fired but notifications are suppressed ({}): {}",
+                    event.event_id,
+                    notify_state.reason,
+                    notify_state.detail
+                );
+            } else {
+                tracing::info!(
+                    "alert {} notification sent (state {})",
+                    event.event_id,
+                    notify_state.reason
+                );
+            }
             match notify_result {
                 Ok(()) => {
                     db.mark_event_notified(&event.event_id, true, None)?;

@@ -35,13 +35,17 @@
 | E-27 | 键盘映射 | `Ctrl+1/2/3`、`↑↓`、`Enter`、`Esc` | 桌面工具的基本期待；不与输入框抢键 | OPEN-SYS-02（本仓库派生） |
 | E-28 | 旧备份兼容 | 接受更旧版本（自动迁移），拒绝更新版本 | 升级后仍能恢复旧备份；降级会损坏数据 | OPEN-REL-04 |
 | E-29 | 图表包加载策略 | 图表懒加载 + ECharts 按需 | A/D 用户不下载 530 KB 图表包 | — |
+| E-30 | 通知被静音时的表现 | 探测「勿扰/专注助手/全屏/演示/锁屏」+ 通知总开关；静音时按钮角标 + 预警面板横幅 + toast 追加说明，**仍照常调用通知 API** | 静音状态下 toast 静默返回成功，用户会以为预警坏了；但探测失败时必须照常尝试，不因误判而彻底静音 | OPEN-ALT-03 |
+| E-31 | DPI 验收口径 | 以 CDP `deviceScaleFactor` 在"窗口逻辑尺寸不变"下做 100/125/150/200% 等价验证 | 真实系统级缩放需 `HKLM` 写入 + 注销登录，自动化会话无法完成；等价验证覆盖布局/溢出，遗留字体栅格化差异 | OPEN-UI-01 |
 
-### E-23 ~ E-29 的补充说明
+### E-23 ~ E-31 的补充说明
 
 - **E-23**：位置在 B 模式工具栏右侧，开启时 `aria-pressed=true` + 金色描边；不与 A/D 共享任何状态。
 - **E-25**：`nf_` 的 2/3/4 字段经 fixture 验证为开/高/低；`hf_`/`gds_` 的 8/4/5；`fx_` 的 5/6/7。值为 0 时视为"来源未提供"（新浪休市返回 0）。
 - **E-27**：`Ctrl+1/2/3` 与浏览器标签切换同键，但本应用是 WebView 窗口无标签，不冲突。
 - **E-29**：`PriceChart` 用 `React.lazy` + `Suspense`；`echarts.use([...])` 只注册 8 个模块。
+- **E-30**：判定入口 `notify_state::query()`，返回 `{allowed, code, reason, detail, toastsEnabled}`；`reason` 取值 `ok / quiet_time / busy / fullscreen / presentation / not_present / toasts_off / unknown`。`unknown` 时 `allowed = true`（宁可弹不出来，也不要静默丢弃预警）。验收钩子 `BTMM_NOTIFY_STATE_OVERRIDE` 只用于没有真实勿扰环境的场景。
+- **E-31**：工具 `tools/check-dpi.mjs`；判据是 `scrollsX` 与 `outOfViewport` 为空，`decorationOverflow`（`overflow: visible` 的光晕）不计为缺陷。
 
 ## 与产品已确认事项的冲突检查
 

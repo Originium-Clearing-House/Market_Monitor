@@ -1,4 +1,4 @@
-# BT Market Monitor V1.1
+# BT Market Monitor V1.2
 
 常驻 Windows 桌面的多品种行情监控器。三种窗口形态（A 收缩 / D 悬浮亚克力 / B 详情），**黑金 + 液体玻璃**外观（主题可切黑金/浅色/跟随系统），本机 SQLite 保存历史，价格预警走 Windows 系统通知，支持备份与 CSV/XLSX 导出。
 
@@ -44,7 +44,7 @@ corepack pnpm tauri build
 
 ```
 src-tauri/target/release/bt-market-monitor.exe
-src-tauri/target/release/bundle/nsis/BT.Market.Monitor_1.1.0_x64-setup.exe
+src-tauri/target/release/bundle/nsis/BT.Market.Monitor_1.2.0_x64-setup.exe
 ```
 
 > `tauri build` 的 `beforeBuildCommand` 用 `npm run build`，因为 pnpm 在本机只经 corepack 暴露。依赖树仍由 `pnpm-lock.yaml` 固定。

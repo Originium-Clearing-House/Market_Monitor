@@ -17,6 +17,7 @@ import type {
   ExportFilter,
   FxSpread,
   Instrument,
+  NotificationState,
   QuoteView,
   WindowMode,
   WindowState,
@@ -98,6 +99,7 @@ export const api = {
   exportQuotes: (filter: ExportFilter) => invoke<string>("export_quotes", { filter }),
 
   diagnostics: () => invoke<Diagnostics>("get_diagnostics"),
+  notificationState: () => invoke<NotificationState>("get_notification_state"),
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
   applyRetentionNow: () => invoke<number>("apply_retention_now"),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),

@@ -210,6 +210,30 @@ export interface Diagnostics {
   appDataDir: string;
 }
 
+/**
+ * Whether a Windows toast can reach the user right now.
+ *
+ * Suppressed notifications (Do Not Disturb, focus assist, notification master
+ * switch) still report success, so the window asks the shell and shows an in-app
+ * banner when `allowed` is false (OPEN-ALT-03).
+ */
+export interface NotificationState {
+  allowed: boolean;
+  /** Raw SHQueryUserNotificationState value; 0 when the probe failed. */
+  code: number;
+  reason:
+    | "ok"
+    | "quiet_time"
+    | "busy"
+    | "fullscreen"
+    | "presentation"
+    | "not_present"
+    | "toasts_off"
+    | "unknown";
+  detail: string;
+  toastsEnabled: boolean | null;
+}
+
 export interface Bootstrap {
   version: string;
   settings: AppSettings;

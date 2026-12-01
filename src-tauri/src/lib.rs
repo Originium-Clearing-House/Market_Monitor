@@ -12,6 +12,7 @@ mod errors;
 mod export;
 mod market;
 mod models;
+mod notify_state;
 mod scheduler;
 mod sources;
 mod util;
@@ -188,6 +189,7 @@ pub fn run() {
             commands::restore_backup,
             commands::export_quotes,
             commands::get_diagnostics,
+            commands::get_notification_state,
             commands::set_autostart,
             commands::apply_retention_now,
             commands::reveal_path,

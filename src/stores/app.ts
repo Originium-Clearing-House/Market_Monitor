@@ -17,6 +17,7 @@ import type {
   Bootstrap,
   Diagnostics,
   Instrument,
+  NotificationState,
   QuoteView,
   WindowMode,
   WindowState,
@@ -56,6 +57,8 @@ interface AppStore {
   events: AlertEvent[];
   backups: BackupRecord[];
   diagnostics: Diagnostics | null;
+  /** Whether Windows will actually show a toast right now. */
+  notificationState: NotificationState | null;
   collector: CollectorState | null;
 
   panel: PanelKind;
@@ -98,6 +101,7 @@ interface AppStore {
   createBackup: (note?: string) => Promise<void>;
   restoreBackup: (path: string) => Promise<void>;
   loadDiagnostics: () => Promise<void>;
+  loadNotificationState: () => Promise<void>;
 
   exportData: (instrumentIds: string[], fromMs: number, toMs: number, format: "csv" | "xlsx") => Promise<void>;
 }
@@ -122,6 +126,7 @@ export const useApp = create<AppStore>((set, get) => ({
   events: [],
   backups: [],
   diagnostics: null,
+  notificationState: null,
   collector: null,
 
   panel: "none",
@@ -151,6 +156,7 @@ export const useApp = create<AppStore>((set, get) => ({
       get().restartSubscriptions();
       void get().loadAlerts();
       void get().loadBackups();
+      void get().loadNotificationState();
     } catch (error) {
       set({ ready: true, error: quoteError(error) });
     }
@@ -177,8 +183,18 @@ export const useApp = create<AppStore>((set, get) => ({
       },
       onAlert: (event) => {
         set({ events: [event, ...get().events].slice(0, 500) });
-        get().showToast(`预警触发：${event.triggerPrice}`, "warn");
+        // A suppressed toast reports success, so say so in the in-app toast
+        // instead of letting the user believe the alert was delivered.
+        const state = get().notificationState;
+        const silenced = state !== null && !state.allowed;
+        get().showToast(
+          silenced
+            ? `预警触发：${event.triggerPrice}（系统通知已静音，仅应用内提示）`
+            : `预警触发：${event.triggerPrice}`,
+          "warn"
+        );
         void get().loadAlerts();
+        void get().loadNotificationState();
       },
       onWindowChanged: () => {
         void get().reloadWindow();
@@ -449,6 +465,15 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ diagnostics });
     } catch (error) {
       get().showToast(`诊断信息读取失败：${quoteError(error)}`, "error");
+    }
+  },
+
+  loadNotificationState: async () => {
+    try {
+      const notificationState = await api.notificationState();
+      set({ notificationState });
+    } catch {
+      /* the probe is advisory; a failure must not break the window */
     }
   },
 

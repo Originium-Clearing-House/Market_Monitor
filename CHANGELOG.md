@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## 1.2.0 — 2026-12-01
+
+补上两个此前只有"未执行"标记的验收项：**系统通知被静音时的应用内提示**（OPEN-ALT-03）与 **DPI 四档验收**。
+
+### 新增
+
+- **系统通知可用性探测**（新 command `get_notification_state`）：用 `SHQueryUserNotificationState`（勿扰/专注助手/全屏/演示/锁屏）叠加 `NOC_GLOBAL_SETTING_TOASTS_ENABLED`（通知总开关）判断"现在到底能不能弹通知"。因为被静音时 toast 仍然返回成功，之前用户只会"什么都没看到"。
+  - 预警按钮带琥珀色角标，`title` 说明原因；
+  - 预警面板顶部横幅写清"为什么弹不出来 + 去哪开"；
+  - 预警触发时的应用内 toast 追加"（系统通知已静音，仅应用内提示）"；
+  - 后端在静音时记 `alert … fired but notifications are suppressed (reason)`，正常时记 `notification sent (state ok)`，便于事后对照日志。
+- **DPI 验收工具** `tools/check-dpi.mjs`：在 100/125/150/200% 四档 `deviceScaleFactor` × A/D/B 三模式下，逐项测横向滚动、越界与字体基准，输出 `docs/screenshots/dpi-report.json`。
+- **验收钩子** `BTMM_NOTIFY_STATE_OVERRIDE=quiet_time|toasts_off|busy|fullscreen|ok`：只用于在没有真实勿扰环境时验证 UI，正常使用不会设置。
+
+### 变更
+
+- 专业视图 9 列的最小宽度 660 → **636 px**：1040×680 默认窗口下不再出现横向滚动条（更窄的窗口仍会横向滚动，表头与行同行滚动）。
+- 主包 288.86 KB（gzip 88.15 KB）。
+
+### 验证
+
+- `cargo test --lib` **7/7**（新增 `notify_state` 判定用例）。
+- DPI 四档 × 三模式：`scrollsX` 全空、`outOfViewport` 全空；B 模式只剩图表光晕的装饰性溢出（容器 `overflow: visible`，不会裁切内容）。
+- 勿扰：以 `BTMM_NOTIFY_STATE_OVERRIDE=quiet_time` 启动 → 角标、面板横幅、toast 文案全部到位；正常启动时 `allowed=true`、角标消失。
+
+### 已知限制
+
+- 系统级 DPI 四档（100/125/200%）需要写 `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers` 并注销登录，本会话无法完成（注销会中断会话，且当前非提权）。改用 CDP `deviceScaleFactor` 在"窗口逻辑尺寸不变"前提下做等价验证——这与真实 per-monitor DPI 的页面表现一致，差异只在字体栅格化与 1px 边框的物理宽度。
+- 勿扰状态本身无法在本机构造（需要真实开启专注助手），UI 用验收钩子验证；真实判定的 API 路径经 `SHQueryUserNotificationState` 调用，正常状态下返回 `QUNS_ACCEPTS_NOTIFICATIONS`。
+
 ## 1.1.0 — 2026-12-01
 
 设计主轴定为 **A（Quiet Terminal）**，把方向 B 收进 B 模式作为可切换的「专业视图」，并收口 `docs/DESIGN-PLAN.md` §7 的 P0/P1。

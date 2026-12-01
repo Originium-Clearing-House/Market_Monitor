@@ -14,10 +14,17 @@ export function TitleBar() {
   const panel = useApp((s) => s.panel);
   const refreshing = useApp((s) => s.refreshing);
   const refreshQuotes = useApp((s) => s.refreshQuotes);
+  const notificationState = useApp((s) => s.notificationState);
 
   const mode = windowState?.mode ?? "A";
   const pinned = windowState?.alwaysOnTop ?? true;
   const clickThrough = windowState?.clickThrough ?? false;
+  // Toast delivery is silent when Windows mutes it, so the alert button carries
+  // a badge and the full explanation instead of a toast the user cannot see.
+  const notifyMuted = notificationState !== null && !notificationState.allowed;
+  const notifyHint = notifyMuted
+    ? `系统通知已静音：${notificationState?.detail}（预警仍会在窗口内提示）`
+    : "预警";
 
   const close = () => {
     void getCurrentWindow().close();
@@ -48,9 +55,10 @@ export function TitleBar() {
         <button
           type="button"
           className="icon-button"
-          title="预警"
-          aria-label="预警"
+          title={notifyHint}
+          aria-label={notifyHint}
           data-active={panel === "alerts"}
+          data-notify={notifyMuted ? "muted" : undefined}
           onClick={() => setPanel(panel === "alerts" ? "none" : "alerts")}
         >
           ⚑

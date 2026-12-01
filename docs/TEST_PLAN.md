@@ -156,4 +156,36 @@
 
 > 10.12–10.14 是破坏性测试：先把 `btmm.db`（含 `-wal`/`-shm`）复制到临时目录，测完覆盖还原并校验行数一致。本节所有截图来自**安装后的 release 构建**（`http://tauri.localhost/`），不是 dev 服务器。
 
+## 11. v1.2.0：DPI 四档与「勿扰」通知提示
+
+### 11.1 DPI / device-pixel-ratio
+
+环境限制：系统级缩放改动需要写 `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers` 并**注销重新登录**，本会话既非提权也不能注销（会中断 DSH 会话）。因此采用等价验证：**保持窗口逻辑尺寸不变，只改 `deviceScaleFactor`**——真实 per-monitor DPI 变化正是"逻辑尺寸不变、物理像素改变"，两者的页面表现一致（差异只在字体栅格化与 1px 边框的物理宽度）。
+
+工具：`node tools/check-dpi.mjs 9222 docs/screenshots/dpi-report.json`（`tools/check-dpi.mjs`，逐档设 `Emulation.setDeviceMetricsOverride` 后测 DOM）。
+
+| 缩放 | A 380×280 | D 460×340 | B 1040×680 |
+|---|---|---|---|
+| 100% | 通过（无横向滚动 / 无越界） | 通过 | 通过（仅图表光晕装饰溢出） |
+| 125% | 通过 | 通过 | 通过 |
+| 150% | 通过 | 通过 | 通过 |
+| 200% | 通过 | 通过 | 通过 |
+
+判据：`scrollsX`（真正出现横向滚动的容器）为空、`outOfViewport`（元素超出视口）为空、`docOverflowX = 0`；`decorationOverflow` 只出现在 `.chart/.detail__main/.detail__chart-wrap`，来源是 `.chart::before` 的金色光晕（`overflow: visible`，被 `.shell__content` 裁切，不遮挡内容）。
+
+结论：**四档页面布局全部通过**；真实 100/125/200% 的系统级切换仍未执行（见 §7），需在有权限且可注销的环境补一次。
+
+### 11.2 通知被静音时的应用内提示（OPEN-ALT-03）
+
+| # | 项目 | 结果 | 证据 |
+|---|---|---|---|
+| 11.2.1 | 探测 API | 通过 | `get_notification_state` 调用 `SHQueryUserNotificationState` + 读 `NOC_GLOBAL_SETTING_TOASTS_ENABLED`；`cargo test --lib` 覆盖 `ok/quiet_time/toasts_off/busy/fullscreen/unknown` 判定（unknown 仍尝试通知，不误静音） |
+| 11.2.2 | 静音时按钮角标 | 通过 | `BTMM_NOTIFY_STATE_OVERRIDE=quiet_time` 启动 → `.icon-button[data-notify="muted"]` 存在；`title` = 「系统通知已静音：系统处于「勿扰 / 专注助手」模式，通知不会弹出（预警仍会在窗口内提示）」 |
+| 11.2.3 | 预警面板横幅 | 通过 | 面板顶部 `.notify-banner` 文本：「系统通知当前弹不出来 / 系统处于「勿扰 / 专注助手」模式，通知不会弹出。规则仍然生效，触发时只在窗口内提示；需要系统弹窗请在「设置 → 系统 → 通知」允许本应用。」截图 `v5-notify-muted.png` |
+| 11.2.4 | 预警 toast 文案 | 通过（代码路径） | 静音时 `预警触发：<价>（系统通知已静音，仅应用内提示）`；本轮未构造真实触发事件 |
+| 11.2.5 | 正常状态 | 通过 | 不设覆盖值启动 → `allowed=true`，无角标、无横幅 |
+| 11.2.6 | 后端日志 | 通过（代码路径） | 静音时 `alert … fired but notifications are suppressed (reason)`，正常时 `notification sent (state ok)` |
+
+> 真实「勿扰」状态需要手动开启专注助手（会改变用户桌面状态），本轮用验收钩子模拟 UI 分支；探测 API 本身在正常状态下实测返回可接收。
+
 
