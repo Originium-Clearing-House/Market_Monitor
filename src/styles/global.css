@@ -2097,6 +2097,34 @@ html[data-theme="light"] .segmented {
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Inline confirmation for destructive actions (never a browser confirm()). */
+.inline-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.inline-confirm__text {
+  font-size: 9.5px;
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+.ghost-button--danger {
+  border-color: rgba(255, 90, 76, 0.45);
+  color: var(--danger);
+}
+
+.ghost-button--danger:hover {
+  background: rgba(255, 90, 76, 0.14);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .event {

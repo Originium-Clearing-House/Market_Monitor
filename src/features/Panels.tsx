@@ -471,6 +471,15 @@ export function BackupPanel() {
   const [format, setFormat] = useState<"csv" | "xlsx">("csv");
   const [hours, setHours] = useState(24);
   const [exporting, setExporting] = useState(false);
+  // Restoring overwrites the live database on next start, so it takes an
+  // explicit second click; the prompt withdraws itself after a few seconds.
+  const [confirmPath, setConfirmPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmPath) return;
+    const timer = window.setTimeout(() => setConfirmPath(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [confirmPath]);
 
   useEffect(() => {
     void loadBackups();
@@ -519,30 +528,62 @@ export function BackupPanel() {
                     </span>
                   </div>
                   <div className="backup__actions">
-                    <button
-                      type="button"
-                      className="ghost-button"
-                      onClick={async () => {
-                        const ok = await api.verifyBackup(record.path);
-                        showToast(ok ? "备份校验通过" : "备份校验失败", ok ? "success" : "error");
-                      }}
-                    >
-                      校验
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost-button"
-                      onClick={() => void restoreBackup(record.path)}
-                    >
-                      恢复
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost-button"
-                      onClick={() => void api.revealPath(record.path).catch((e) => showToast(errorText(e), "error"))}
-                    >
-                      定位
-                    </button>
+                    {confirmPath === record.path ? (
+                      <span className="inline-confirm">
+                        <span className="inline-confirm__text">覆盖当前数据库并重启生效？</span>
+                        <button
+                          type="button"
+                          className="ghost-button ghost-button--danger"
+                          onClick={() => {
+                            setConfirmPath(null);
+                            void restoreBackup(record.path);
+                          }}
+                        >
+                          确认恢复
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => setConfirmPath(null)}
+                        >
+                          取消
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={async () => {
+                            const ok = await api.verifyBackup(record.path);
+                            showToast(
+                              ok ? "备份校验通过" : "备份校验失败",
+                              ok ? "success" : "error"
+                            );
+                          }}
+                        >
+                          校验
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => setConfirmPath(record.path)}
+                        >
+                          恢复
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() =>
+                            void api
+                              .revealPath(record.path)
+                              .catch((e) => showToast(errorText(e), "error"))
+                          }
+                        >
+                          定位
+                        </button>
+                      </>
+                    )}
                   </div>
                 </li>
               ))}

@@ -9,7 +9,7 @@
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| `BT Market Monitor_1.1.0_x64-setup.exe` | 3,429,412 字节 | `4C64D20910D6050407C21F1988048488ABD44B6B29A57099014ECB3D7EB40BA9` |
+| `BT Market Monitor_1.1.0_x64-setup.exe` | 3,428,512 字节 | `3FEDE8752D6CB0A6438650FDA42E0C7F355592654AEB5F103622B5C51EAB1DA5` |
 | `bt-market-monitor.exe`（安装后） | 8,342,528 字节 | — |
 
 安装包通过 GitHub Release 附件分发（`.exe` 不进仓库）：

@@ -27,8 +27,8 @@
 
 ### 安装与校验
 
-- 安装包：`BT.Market.Monitor_1.1.0_x64-setup.exe`，**3,429,412 字节**
-- SHA-256：`4C64D20910D6050407C21F1988048488ABD44B6B29A57099014ECB3D7EB40BA9`
+- 安装包：`BT.Market.Monitor_1.1.0_x64-setup.exe`，**3,428,512 字节**
+- SHA-256：`3FEDE8752D6CB0A6438650FDA42E0C7F355592654AEB5F103622B5C51EAB1DA5`
 - 静默安装：`/S`；安装到 `%LOCALAPPDATA%\BT Market Monitor`
 - 已实测 1.0.0 → 1.1.0 覆盖安装（exit 0），数据库自动迁移到 `0002`
 
