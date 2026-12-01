@@ -11,6 +11,87 @@ export function StatusBadge({ status }: { status: DataStatus }) {
   );
 }
 
+/**
+ * Dot-only status marker for dense rows (A/D). The text version is still used
+ * where there is room; here the label lives in the tooltip so the row stays one
+ * line tall.
+ */
+export function StatusDot({ status, label }: { status: DataStatus; label?: string }) {
+  return (
+    <i
+      className="status-dot"
+      data-status={status}
+      title={`${label ? `${label} · ` : ""}${STATUS_LABEL[status]}：${STATUS_TITLE[status]}`}
+      aria-label={`${label ? `${label} ` : ""}${STATUS_LABEL[status]}`}
+      role="img"
+    />
+  );
+}
+
+/**
+ * Session-local micro trend for a single instrument.
+ *
+ * The values come from quotes observed while this window is open — they are not
+ * a historical series and they are never back-filled. Fewer than three samples
+ * draw nothing, so a freshly started app shows an empty slot instead of a fake
+ * flat line.
+ */
+export function Sparkline({
+  values,
+  width = 34,
+  height = 12,
+  title,
+  tone,
+}: {
+  values: number[];
+  width?: number;
+  height?: number;
+  title?: string;
+  /**
+   * Colour source. Pass the change-vs-reference direction so the trend never
+   * disagrees with the number next to it; without it the line colours itself
+   * from its own first/last sample.
+   */
+  tone?: "up" | "down" | "flat";
+}) {
+  if (values.length < 3) {
+    return (
+      <span
+        className="sparkline sparkline--empty"
+        style={{ width, height }}
+        title={title ?? "本次运行内累积的走势点不足 3 个"}
+        aria-hidden
+      />
+    );
+  }
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const step = width / (values.length - 1);
+  const points = values
+    .map((value, index) => {
+      const x = index * step;
+      const y = height - 1 - ((value - min) / span) * (height - 2);
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(" ");
+  const rising = values[values.length - 1] >= values[0];
+  const resolved = tone ?? (rising ? "up" : "down");
+  return (
+    <svg
+      className="sparkline"
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      data-tone={resolved}
+      role="img"
+      aria-label={title ?? `本次运行内走势，${values.length} 个点`}
+    >
+      <polyline points={points} />
+    </svg>
+  );
+}
+
 export function Change({
   value,
   suffix = "",

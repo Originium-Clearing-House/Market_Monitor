@@ -1,12 +1,78 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useApp, instrumentById } from "@/stores/app";
-import { ageLabel, Change, EmptyHint, PriceText, StatusBadge } from "@/components/ui";
-import { PriceChart } from "@/features/PriceChart";
+import {
+  ageLabel,
+  Change,
+  EmptyHint,
+  PriceText,
+  Sparkline,
+  StatusBadge,
+  StatusDot,
+} from "@/components/ui";
 import { api } from "@/services/api";
 import { STATUS_LABEL, TIMEFRAMES, type FxSpread, type Instrument, type QuoteView } from "@/types";
 
+// The chart (and therefore ECharts) is only needed in B mode, so it loads on
+// demand: A/D users never download the charting bundle.
+const PriceChart = lazy(() =>
+  import("@/features/PriceChart").then((module) => ({ default: module.PriceChart }))
+);
+
 function quoteFor(quotes: QuoteView[], id: string): QuoteView | undefined {
   return quotes.find((q) => q.instrumentId === id);
+}
+
+/**
+ * Session-local price history for the micro sparklines.
+ *
+ * Fed by the live quote stream only: nothing is replayed from the database and
+ * nothing is synthesised, so a cold start legitimately shows no trend yet. The
+ * buffer lives at module scope so switching A → B → A keeps the trend.
+ */
+const sessionHistory = new Map<string, number[]>();
+
+function usePriceHistory(quotes: QuoteView[]): Record<string, number[]> {
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let changed = false;
+    for (const quote of quotes) {
+      const value = Number(quote.price);
+      if (!Number.isFinite(value)) continue;
+      const list = sessionHistory.get(quote.instrumentId) ?? [];
+      if (list.length === 0 || list[list.length - 1] !== value) {
+        list.push(value);
+        if (list.length > 24) list.shift();
+        sessionHistory.set(quote.instrumentId, list);
+        changed = true;
+      }
+    }
+    if (changed) setVersion((n) => n + 1);
+  }, [quotes]);
+
+  return useMemo(() => {
+    const out: Record<string, number[]> = {};
+    sessionHistory.forEach((values, id) => {
+      out[id] = values;
+    });
+    return out;
+    // `version` is the dependency that changes when a new sample lands.
+  }, [version]);
+}
+
+/** 199136.000 -> 19.9万; keeps non-numeric source strings untouched. */
+function compactNumber(text: string | null | undefined): string {
+  if (text === null || text === undefined || text === "") return "—";
+  const value = Number(text);
+  if (!Number.isFinite(value)) return text;
+  const abs = Math.abs(value);
+  if (abs >= 1e8) return `${(value / 1e8).toFixed(2)}亿`;
+  if (abs >= 1e4) return `${(value / 1e4).toFixed(1)}万`;
+  return Number.isInteger(value) ? String(value) : value.toFixed(0);
+}
+
+function priceOrDash(value: string | null | undefined): string {
+  return value === null || value === undefined || value === "" ? "—" : value;
 }
 
 function sourceLabel(sourceId: string | null | undefined): string {
@@ -34,42 +100,109 @@ export function CompactView() {
   const watchlist = useApp((s) => s.watchlist);
   const quotes = useApp((s) => s.quotes);
   const instruments = useApp((s) => s.instruments);
+  const collector = useApp((s) => s.collector);
+  const refreshing = useApp((s) => s.refreshing);
+  const refreshQuotes = useApp((s) => s.refreshQuotes);
   const setSelected = useApp((s) => s.setSelected);
   const setMode = useApp((s) => s.setMode);
+  const history = usePriceHistory(quotes);
 
   const rows = watchlist
     .map((id) => ({ instrument: instrumentById(instruments, id), quote: quoteFor(quotes, id) }))
     .filter((row) => row.instrument);
 
   if (rows.length === 0) {
-    return <EmptyHint>自选为空。在详情页把品种加入自选后，这里会显示实时报价。</EmptyHint>;
+    return (
+      <div className="compact compact--empty">
+        <EmptyHint>自选为空。到详情页把品种加入自选，这里就会显示报价。</EmptyHint>
+        <button type="button" className="ghost-button" onClick={() => void setMode("B")}>
+          去选品种
+        </button>
+      </div>
+    );
   }
+
+  if (rows.every((row) => !row.quote)) {
+    return (
+      <div className="compact compact--empty">
+        <span className="loading-dots" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="compact__waiting">
+          {collector ? "采集已启动，等待首批报价返回…" : "正在获取首批报价…"}
+        </span>
+        <button
+          type="button"
+          className="ghost-button"
+          disabled={refreshing}
+          onClick={() => void refreshQuotes()}
+        >
+          {refreshing ? "刷新中…" : "立即刷新"}
+        </button>
+      </div>
+    );
+  }
+
+  const staleCount = rows.filter(
+    (row) => row.quote?.dataStatus === "STALE" || row.quote?.dataStatus === "ERROR"
+  ).length;
 
   return (
     <div className="compact">
       <div className="compact__header">
+        <span />
         <span>品种</span>
+        <span>走势</span>
         <span>最新价</span>
         <span>涨跌</span>
       </div>
       <div className="compact__list">
         {rows.map(({ instrument, quote }) => {
           const item = instrument as Instrument;
+          const muted = quote?.dataStatus === "STALE" || quote?.dataStatus === "ERROR";
           return (
             <button
               key={item.instrumentId}
               type="button"
               className="compact__row"
+              data-muted={muted ? "true" : undefined}
               onClick={() => {
                 setSelected(item.instrumentId);
                 void setMode("B");
               }}
               title={`${item.displayName} · ${item.quoteUnit}`}
             >
+              {quote ? (
+                <StatusDot status={quote.dataStatus} label={item.displayName} />
+              ) : (
+                <i className="status-dot" data-status="NONE" title="尚未采集到报价" />
+              )}
               <span className="compact__name">
                 <span className="compact__cn">{item.displayName}</span>
-                {showSymbol(item) && <span className="compact__code">{item.symbol}</span>}
+                {showSymbol(item) && (
+                  <>
+                    <span className="compact__sep">·</span>
+                    <span className="compact__code">{item.symbol}</span>
+                  </>
+                )}
               </span>
+              <Sparkline
+                values={history[item.instrumentId] ?? []}
+                tone={
+                  quote?.changePct == null
+                    ? "flat"
+                    : Number(quote.changePct) > 0
+                      ? "up"
+                      : Number(quote.changePct) < 0
+                        ? "down"
+                        : "flat"
+                }
+                title={`${item.displayName}：本次运行内累积 ${(
+                  history[item.instrumentId] ?? []
+                ).length} 个价格点`}
+              />
               <span className="compact__price">
                 {quote ? (
                   <PriceText quote={quote} scale={item.priceScale} />
@@ -83,7 +216,6 @@ export function CompactView() {
                 ) : (
                   <span className="dim">未采集</span>
                 )}
-                {quote ? <StatusBadge status={quote.dataStatus} /> : null}
               </span>
             </button>
           );
@@ -91,7 +223,11 @@ export function CompactView() {
       </div>
       <div className="compact__foot">
         <span>来源：{sourceLabel(rows[0]?.instrument?.sourceId)}</span>
-        <span className="dim">点击行进入详情</span>
+        {staleCount > 0 ? (
+          <span className="compact__warn">{staleCount} 个品种数据陈旧</span>
+        ) : (
+          <span className="dim">点击行进入详情</span>
+        )}
       </div>
     </div>
   );
@@ -125,6 +261,11 @@ export function GlassView() {
               : 0;
             return (
               <div className="glass__row" key={item.instrumentId}>
+                {quote ? (
+                  <StatusDot status={quote.dataStatus} label={item.displayName} />
+                ) : (
+                  <i className="status-dot" data-status="NONE" title="尚未采集到报价" />
+                )}
                 <span className="glass__name" title={`${item.displayName} · ${item.quoteUnit}`}>
                   <span>{item.displayName}</span>
                   {showSymbol(item) && <span className="glass__code">{item.symbol}</span>}
@@ -197,6 +338,28 @@ export function DetailView() {
   );
   const quote = instrument ? quoteFor(quotes, instrument.instrumentId) : undefined;
   const inWatchlist = instrument ? watchlist.includes(instrument.instrumentId) : false;
+
+  // The professional view is a per-user reading preference, not product data:
+  // it is persisted locally so it never touches the database or the exporter.
+  const [pro, setPro] = useState(() => localStorage.getItem("btmm.proView") === "1");
+  const togglePro = () => {
+    setPro((current) => {
+      localStorage.setItem("btmm.proView", current ? "0" : "1");
+      return !current;
+    });
+  };
+
+  const proRows = useMemo(() => {
+    if (!instrument) return [];
+    const ids = watchlist.includes(instrument.instrumentId)
+      ? watchlist
+      : [instrument.instrumentId, ...watchlist];
+    return ids
+      .map((id) => ({ instrument: instrumentById(instruments, id), quote: quoteFor(quotes, id) }))
+      .filter((row): row is { instrument: Instrument; quote: QuoteView | undefined } =>
+        Boolean(row.instrument)
+      );
+  }, [watchlist, instruments, quotes, instrument]);
 
   if (!instrument) {
     return <EmptyHint>没有可显示的品种</EmptyHint>;
@@ -282,24 +445,49 @@ export function DetailView() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => setPanel("backup")}
-            title="导出与备份"
-          >
-            导出
-          </button>
+          <div className="detail__tools">
+            <button
+              type="button"
+              className="ghost-button"
+              data-active={pro}
+              aria-pressed={pro}
+              onClick={togglePro}
+              title="在图表下方显示 买/卖/量/开/高/低 多列报价表"
+            >
+              专业视图
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => setPanel("backup")}
+              title="导出与备份"
+            >
+              导出
+            </button>
+          </div>
         </div>
 
         {instrument.availability === "available" ? (
-          <PriceChart
-            instrumentId={instrument.instrumentId}
-            timeframe={timeframe}
-            unit={instrument.quoteUnit}
-            change={quote?.changePct ?? null}
-            reference={quote?.referencePrice ?? null}
-          />
+          <div className="detail__chart-wrap" data-pro={pro}>
+            <Suspense
+              fallback={<div className="chart__loading">正在加载图表模块…</div>}
+            >
+              <PriceChart
+                instrumentId={instrument.instrumentId}
+                timeframe={timeframe}
+                unit={instrument.quoteUnit}
+                change={quote?.changePct ?? null}
+                reference={quote?.referencePrice ?? null}
+              />
+            </Suspense>
+            {pro && (
+              <ProfessionalTable
+                rows={proRows}
+                selectedId={instrument.instrumentId}
+                onSelect={setSelected}
+              />
+            )}
+          </div>
         ) : (
           <div className="detail__unavailable">
             <strong>该品种暂无可用的合规免费来源</strong>
@@ -332,6 +520,16 @@ export function DetailView() {
               ? `${quote?.bid ?? "—"} / ${quote?.ask ?? "—"}`
               : "来源未提供"}
           </dd>
+          <dt>今开</dt>
+          <dd className="mono">{priceOrDash(quote?.open)}</dd>
+          <dt>最高 / 最低</dt>
+          <dd className="mono">
+            {quote?.high || quote?.low
+              ? `${priceOrDash(quote?.high)} / ${priceOrDash(quote?.low)}`
+              : "来源未提供"}
+          </dd>
+          <dt>成交量</dt>
+          <dd className="mono">{compactNumber(quote?.volume)}</dd>
         </dl>
 
         <h3 className="facts__title">基准与状态</h3>
@@ -360,6 +558,80 @@ export function DetailView() {
 
         {(instrument.instrumentId === "usdcny" || instrument.instrumentId === "usdcnh") && <FxCard />}
       </aside>
+    </div>
+  );
+}
+
+/**
+ * Professional view (B mode only): the same quote facts as a dense table.
+ *
+ * Every numeric column is the value the source published, formatted with the
+ * instrument's own price scale. A missing field stays "—": the table never
+ * substitutes a locally aggregated bar for a source-provided session value.
+ */
+function ProfessionalTable({
+  rows,
+  selectedId,
+  onSelect,
+}: {
+  rows: { instrument: Instrument; quote: QuoteView | undefined }[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="pro" role="region" aria-label="专业视图报价表">
+      <div className="pro__head">
+        <span className="pro__name">品种</span>
+        <span>最新</span>
+        <span>涨跌</span>
+        <span>买</span>
+        <span>卖</span>
+        <span>量</span>
+        <span>开</span>
+        <span>高</span>
+        <span>低</span>
+      </div>
+      <div className="pro__body">
+        {rows.length === 0 ? (
+          <div className="pro__empty">自选为空，专业视图没有可显示的品种</div>
+        ) : (
+          rows.map(({ instrument, quote }) => (
+            <button
+              key={instrument.instrumentId}
+              type="button"
+              className="pro__row"
+              data-active={instrument.instrumentId === selectedId}
+              onClick={() => onSelect(instrument.instrumentId)}
+              title={`${instrument.displayName} · ${instrument.quoteUnit}`}
+            >
+              <span className="pro__name">
+                <span className="pro__label">{instrument.displayName}</span>
+                {showSymbol(instrument) && (
+                  <span className="pro__code">{instrument.symbol}</span>
+                )}
+              </span>
+              <span className="pro__num pro__num--strong">{priceOrDash(quote?.price)}</span>
+              <span className="pro__num">
+                {quote?.changePct === null || quote?.changePct === undefined ? (
+                  <span className="dim">—</span>
+                ) : (
+                  <Change value={quote.changePct} suffix="%" />
+                )}
+              </span>
+              <span className="pro__num">{priceOrDash(quote?.bid)}</span>
+              <span className="pro__num">{priceOrDash(quote?.ask)}</span>
+              <span className="pro__num">{compactNumber(quote?.volume)}</span>
+              <span className="pro__num">{priceOrDash(quote?.open)}</span>
+              <span className="pro__num">{priceOrDash(quote?.high)}</span>
+              <span className="pro__num">{priceOrDash(quote?.low)}</span>
+            </button>
+          ))
+        )}
+      </div>
+      <div className="pro__foot">
+        <span>单位：{rows[0]?.instrument.quoteUnit ?? "—"}</span>
+        <span className="dim">开/高/低为来源快照当日值；来源未提供时显示 —</span>
+      </div>
     </div>
   );
 }

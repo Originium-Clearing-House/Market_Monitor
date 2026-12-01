@@ -55,6 +55,10 @@ export interface QuoteView {
   bid: string | null;
   ask: string | null;
   volume: string | null;
+  /** Day open/high/low from the source snapshot; null = source did not publish it. */
+  open: string | null;
+  high: string | null;
+  low: string | null;
   referencePrice: string | null;
   referenceType: string | null;
   change: string | null;

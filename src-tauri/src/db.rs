@@ -15,8 +15,20 @@ use crate::sources::NormalizedQuote;
 use crate::util::{now_ms, parse_decimal};
 use rust_decimal::Decimal;
 
-const SCHEMA: &str = include_str!("../migrations/0001_initial_schema.sql");
-pub const SCHEMA_VERSION: &str = "0001";
+/// Ordered migration list. Every entry is idempotent (`IF NOT EXISTS` /
+/// `OR IGNORE`) and records itself in `schema_migrations`, so applying the same
+/// list to a fresh or an existing database converges on the same schema.
+const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0001",
+        include_str!("../migrations/0001_initial_schema.sql"),
+    ),
+    ("0002", include_str!("../migrations/0002_quote_ohlc.sql")),
+];
+
+/// Latest applied revision. Backups record this value; a backup at an older
+/// revision is still restorable because the runner upgrades it on next open.
+pub const SCHEMA_VERSION: &str = "0002";
 
 pub struct Database {
     conn: Mutex<Connection>,
@@ -56,22 +68,24 @@ impl Database {
                 |row| row.get(0),
             )
             .optional()?;
-        let applied: Option<String> = if has_table.is_some() {
-            conn.query_row(
-                "SELECT version FROM schema_migrations WHERE version = ?1",
-                params![SCHEMA_VERSION],
-                |row| row.get(0),
-            )
-            .optional()
-            .unwrap_or(None)
-        } else {
-            None
-        };
-        if applied.is_none() {
-            let tx = conn.transaction()?;
-            tx.execute_batch(SCHEMA)?;
-            tx.commit()?;
-            tracing::info!("applied schema migration {}", SCHEMA_VERSION);
+        for (version, sql) in MIGRATIONS {
+            let applied: Option<String> = if has_table.is_some() {
+                conn.query_row(
+                    "SELECT version FROM schema_migrations WHERE version = ?1",
+                    params![version],
+                    |row| row.get(0),
+                )
+                .optional()
+                .unwrap_or(None)
+            } else {
+                None
+            };
+            if applied.is_none() {
+                let tx = conn.transaction()?;
+                tx.execute_batch(sql)?;
+                tx.commit()?;
+                tracing::info!("applied schema migration {}", version);
+            }
         }
         Ok(())
     }
@@ -319,8 +333,8 @@ impl Database {
             "INSERT INTO quotes
                (instrument_id, source_id, market_time_ms, fetched_at_ms, price, currency, unit,
                 bid, ask, volume, quote_type, data_status, declared_delay_secs, raw_hash,
-                raw_payload, created_at_ms)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+                raw_payload, created_at_ms, open_price, high_price, low_price)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
              ON CONFLICT(instrument_id, source_id, market_time_ms) DO UPDATE SET
                fetched_at_ms = excluded.fetched_at_ms,
                price = excluded.price,
@@ -328,6 +342,9 @@ impl Database {
                ask = excluded.ask,
                volume = excluded.volume,
                data_status = excluded.data_status,
+               open_price = excluded.open_price,
+               high_price = excluded.high_price,
+               low_price = excluded.low_price,
                raw_hash = excluded.raw_hash,
                raw_payload = excluded.raw_payload",
             params![
@@ -346,7 +363,10 @@ impl Database {
                 q.declared_delay_secs,
                 q.raw_hash,
                 q.raw_payload,
-                now_ms()
+                now_ms(),
+                q.open_text,
+                q.high_text,
+                q.low_text
             ],
         )?;
         Ok(inserted > 0)
@@ -357,7 +377,8 @@ impl Database {
         let row = conn
             .query_row(
                 "SELECT instrument_id, source_id, market_time_ms, fetched_at_ms, price, currency,
-                        unit, bid, ask, volume, quote_type, data_status, declared_delay_secs
+                        unit, bid, ask, volume, quote_type, data_status, declared_delay_secs,
+                        open_price, high_price, low_price
                  FROM quotes WHERE instrument_id = ?1 AND source_id = ?2
                  ORDER BY market_time_ms DESC LIMIT 1",
                 params![instrument_id, source_id],
@@ -839,6 +860,11 @@ pub struct QuoteRow {
     pub quote_type: String,
     pub data_status: String,
     pub declared_delay_secs: Option<i64>,
+    /// Day open / high / low as published by the source snapshot, when it
+    /// publishes them at all. `None` means "the source did not say", not "zero".
+    pub open_price: Option<String>,
+    pub high_price: Option<String>,
+    pub low_price: Option<String>,
 }
 
 fn map_quote_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<QuoteRow> {
@@ -856,6 +882,9 @@ fn map_quote_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<QuoteRow> {
         quote_type: row.get(10)?,
         data_status: row.get(11)?,
         declared_delay_secs: row.get(12)?,
+        open_price: row.get(13)?,
+        high_price: row.get(14)?,
+        low_price: row.get(15)?,
     })
 }
 

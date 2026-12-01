@@ -26,6 +26,11 @@ export default function App() {
   const collector = useApp((s) => s.collector);
   const licenseNotice = useApp((s) => s.boot?.licenseNotice ?? "");
   const theme = useApp((s) => s.settings?.theme ?? "system");
+  const watchlist = useApp((s) => s.watchlist);
+  const instruments = useApp((s) => s.instruments);
+  const selectedId = useApp((s) => s.selectedId);
+  const setSelected = useApp((s) => s.setSelected);
+  const setMode = useApp((s) => s.setMode);
   const [noticeHidden, setNoticeHidden] = useState(
     () => sessionStorage.getItem("btmm.noticeHidden") === "1"
   );
@@ -49,6 +54,62 @@ export default function App() {
     }
   }, [theme]);
 
+  // Keyboard: Ctrl+1/2/3 switches the window mode, ↑/↓ moves the watched
+  // instrument, Enter opens the detail view, Esc closes a panel. Never steals a
+  // key while the user is typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+
+      if (event.key === "Escape" && panel !== "none" && !typing) {
+        setPanel("none");
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && ["1", "2", "3"].includes(event.key) && !typing) {
+        event.preventDefault();
+        void setMode((["A", "D", "B"] as const)[Number(event.key) - 1]);
+        return;
+      }
+      if (typing || panel !== "none" || onboarding) return;
+
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const ids = watchlist.length > 0 ? watchlist : instruments.map((i) => i.instrumentId);
+        if (ids.length === 0) return;
+        event.preventDefault();
+        const current = selectedId ?? ids[0];
+        const index = Math.max(0, ids.indexOf(current));
+        const next =
+          event.key === "ArrowDown"
+            ? Math.min(ids.length - 1, index + 1)
+            : Math.max(0, index - 1);
+        setSelected(ids[next]);
+        return;
+      }
+      if (event.key === "Enter" && mode !== "B" && selectedId) {
+        event.preventDefault();
+        void setMode("B");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [
+    mode,
+    panel,
+    onboarding,
+    selectedId,
+    watchlist,
+    instruments,
+    setMode,
+    setSelected,
+    setPanel,
+  ]);
+
   if (!ready) {
     return (
       <div className="boot">
@@ -62,8 +123,11 @@ export default function App() {
     return (
       <div className="boot">
         <div className="boot__mark boot__mark--error">!</div>
-        <span>后端初始化失败</span>
+        <span>后端初始化失败，可重试一次</span>
         <code className="boot__error">{error}</code>
+        <button type="button" className="ghost-button" onClick={() => void init()}>
+          重试
+        </button>
       </div>
     );
   }

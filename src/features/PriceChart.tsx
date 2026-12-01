@@ -1,7 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import * as echarts from "echarts";
+import * as echarts from "echarts/core";
+import type { ECharts, EChartsCoreOption } from "echarts/core";
+import { CandlestickChart, LineChart } from "echarts/charts";
+import {
+  AxisPointerComponent,
+  GridComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  TooltipComponent,
+} from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
 import { api, errorText } from "@/services/api";
 import type { Bar } from "@/types";
+
+// Only the pieces this chart draws are registered; importing the full `echarts`
+// bundle costs ~1.4 MB of JS for two series types.
+echarts.use([
+  LineChart,
+  CandlestickChart,
+  GridComponent,
+  TooltipComponent,
+  AxisPointerComponent,
+  MarkLineComponent,
+  MarkPointComponent,
+  CanvasRenderer,
+]);
 
 interface Props {
   instrumentId: string;
@@ -34,9 +57,26 @@ function formatDay(ms: number): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+/** One labelled horizontal rule (reference or day extent). */
+interface Rule {
+  yAxis: number;
+  name: string;
+  label: {
+    formatter: string;
+    position: "insideEndTop" | "insideEndBottom";
+    color: string;
+    fontSize: number;
+    fontFamily: string;
+    backgroundColor: string;
+    padding: [number, number];
+    borderRadius: number;
+  };
+  lineStyle: { color: string; type: "dashed" | [number, number]; width: number; opacity: number };
+}
+
 export function PriceChart({ instrumentId, timeframe, unit, change, reference }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const chartRef = useRef<echarts.ECharts | null>(null);
+  const chartRef = useRef<ECharts | null>(null);
   const [bars, setBars] = useState<Bar[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,9 +117,22 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
     };
   }, []);
 
+  const load = async () => {
+    setLoading(true);
+    try {
+      const rows = await api.bars(instrumentId, timeframe);
+      setBars(rows);
+      setError(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
-    const load = async () => {
+    const run = async () => {
       setLoading(true);
       try {
         const rows = await api.bars(instrumentId, timeframe);
@@ -93,20 +146,21 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
         if (!cancelled) setLoading(false);
       }
     };
-    void load();
-    const timer = window.setInterval(load, 30_000);
+    void run();
+    const timer = window.setInterval(run, 30_000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
   }, [instrumentId, timeframe]);
 
-  const option = useMemo<echarts.EChartsOption>(() => {
+  const option = useMemo<EChartsCoreOption>(() => {
     const isLine = timeframe === "tick";
     const up = dark ? UP_DARK : UP_LIGHT;
     const down = dark ? DOWN_DARK : DOWN_LIGHT;
     const textColor = dark ? "#7b7468" : "#8a8070";
     const gridColor = dark ? "rgba(255,255,255,0.045)" : "rgba(60,48,30,0.06)";
+    const extentColor = dark ? "rgba(255,255,255,0.18)" : "rgba(60,48,30,0.2)";
     const rising = Number(change ?? 0) >= 0;
     const seriesColor = rising ? up : down;
 
@@ -147,24 +201,67 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
       extraCssText: "backdrop-filter: blur(12px); border-radius: 8px;",
     };
 
-    // Gold dashed reference rule (previous close / settlement).
+    // Horizontal rules: the reference (gold, dashed) plus the session's own
+    // high/low so the reader can see where the last price sits in the range.
+    const rules: Rule[] = [];
     const refValue = reference ? Number(reference) : null;
-    const refMark =
-      refValue !== null && Number.isFinite(refValue) && refValue > 0
-        ? {
-            silent: true,
-            symbol: "none" as const,
-            label: {
-              formatter: `基准 ${refValue.toFixed(2)}`,
-              position: "insideEndTop" as const,
-              color: GOLD,
-              fontSize: 9,
-              fontFamily: "Cascadia Mono, Consolas, monospace",
-            },
-            lineStyle: { color: GOLD, type: "dashed" as const, width: 1, opacity: 0.55 },
-            data: [{ yAxis: refValue }],
-          }
-        : undefined;
+    const mono = "Cascadia Mono, Consolas, monospace";
+    // A plate behind the rule label keeps it readable where the price line
+    // crosses it.
+    const plate = dark ? "rgba(8,9,11,0.72)" : "rgba(255,253,248,0.82)";
+    const labelBase = {
+      fontSize: 9,
+      fontFamily: mono,
+      backgroundColor: plate,
+      padding: [1, 3] as [number, number],
+      borderRadius: 2,
+    };
+    if (refValue !== null && Number.isFinite(refValue) && refValue > 0) {
+      rules.push({
+        yAxis: refValue,
+        name: "基准",
+        label: {
+          ...labelBase,
+          formatter: `基准 ${refValue.toFixed(2)}`,
+          position: "insideEndTop",
+          color: GOLD,
+        },
+        lineStyle: { color: GOLD, type: "dashed", width: 1, opacity: 0.55 },
+      });
+    }
+
+    const highs = bars.map((bar) => Number(bar.high)).filter((value) => Number.isFinite(value));
+    const lows = bars.map((bar) => Number(bar.low)).filter((value) => Number.isFinite(value));
+    const maxValue = highs.length ? Math.max(...highs) : null;
+    const minValue = lows.length ? Math.min(...lows) : null;
+    if (maxValue !== null && minValue !== null && maxValue > minValue) {
+      rules.push({
+        yAxis: maxValue,
+        name: "最高",
+        label: {
+          ...labelBase,
+          formatter: `最高 ${maxValue.toFixed(2)}`,
+          position: "insideEndBottom",
+          color: textColor,
+        },
+        lineStyle: { color: extentColor, type: [2, 4], width: 1, opacity: 0.7 },
+      });
+      rules.push({
+        yAxis: minValue,
+        name: "最低",
+        label: {
+          ...labelBase,
+          formatter: `最低 ${minValue.toFixed(2)}`,
+          position: "insideEndTop",
+          color: textColor,
+        },
+        lineStyle: { color: extentColor, type: [2, 4], width: 1, opacity: 0.7 },
+      });
+    }
+
+    const markLine = rules.length
+      ? { silent: true, symbol: "none" as const, z: 6, data: rules }
+      : undefined;
 
     if (isLine) {
       const points = bars.map((bar) => [bar.timeMs, Number(bar.close)]);
@@ -172,7 +269,10 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
       return {
         animation: false,
         grid,
-        tooltip: { ...tooltip, valueFormatter: (value) => `${Number(value).toFixed(4)} ${unit}` },
+        tooltip: {
+          ...tooltip,
+          valueFormatter: (value: unknown) => `${Number(value).toFixed(4)} ${unit}`,
+        },
         xAxis: {
           type: "time",
           ...baseAxis,
@@ -189,18 +289,25 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
             lineStyle: { width: 1.5, color: seriesColor, shadowColor: seriesColor, shadowBlur: 8 },
             itemStyle: { color: seriesColor },
             areaStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: rising ? `${up}14` : `${down}14` },
-                { offset: 1, color: rising ? `${up}00` : `${down}00` },
-              ]),
+              color: {
+                type: "linear",
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: rising ? `${up}14` : `${down}14` },
+                  { offset: 1, color: rising ? `${up}00` : `${down}00` },
+                ],
+              },
             },
-            markLine: refMark,
+            markLine,
             endLabel: {
               show: points.length > 0,
               formatter: () => last.toFixed(2),
               color: seriesColor,
               fontSize: 10,
-              fontFamily: "Cascadia Mono, Consolas, monospace",
+              fontFamily: mono,
               distance: 6,
             },
           },
@@ -231,7 +338,7 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
           type: "candlestick",
           data: ohlc,
           itemStyle: { color: up, color0: down, borderColor: up, borderColor0: down },
-          markLine: refMark,
+          markLine,
         },
       ],
     };
@@ -248,7 +355,18 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
       <div className="chart__canvas" ref={hostRef} />
       {bars.length === 0 && (
         <div className="chart__overlay">
-          {loading ? "正在读取本地聚合数据…" : error ? `读取失败：${error}` : "暂无本地聚合数据"}
+          {loading ? (
+            "正在读取本地聚合数据…"
+          ) : error ? (
+            <span className="chart__error">
+              读取失败：{error}
+              <button type="button" className="ghost-button" onClick={() => void load()}>
+                重试
+              </button>
+            </span>
+          ) : (
+            "暂无本地聚合数据"
+          )}
         </div>
       )}
       {thin && !loading && (
@@ -265,4 +383,3 @@ export function PriceChart({ instrumentId, timeframe, unit, change, reference }:
     </div>
   );
 }
-

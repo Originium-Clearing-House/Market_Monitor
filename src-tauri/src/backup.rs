@@ -191,12 +191,19 @@ pub fn apply_pending_restore(db_path: &Path) -> AppResult<Option<PathBuf>> {
         )
         .ok()
     });
-    if backup_version.as_deref() != Some(SCHEMA_VERSION) {
+    // Older backups are accepted: the migration runner upgrades them the next
+    // time the database is opened. A backup from a newer build cannot be
+    // downgraded, so it is refused.
+    let compatible = match backup_version.as_deref() {
+        Some(version) => version <= SCHEMA_VERSION,
+        None => false,
+    };
+    if !compatible {
         let _ = std::fs::remove_file(&staged);
         return Err(AppError::Coded {
             code: "BACKUP_SCHEMA_MISMATCH",
             message: format!(
-                "备份的数据库版本（{}）与当前版本（{}）不一致，已拒绝恢复",
+                "备份的数据库版本（{}）比当前程序（{}）更新，已拒绝恢复",
                 backup_version.unwrap_or_else(|| "未知".into()),
                 SCHEMA_VERSION
             ),

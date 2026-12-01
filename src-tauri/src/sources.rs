@@ -35,6 +35,10 @@ pub struct NormalizedQuote {
     pub bid_text: Option<String>,
     pub ask_text: Option<String>,
     pub volume_text: Option<String>,
+    /// Day open / high / low straight from the snapshot; never derived.
+    pub open_text: Option<String>,
+    pub high_text: Option<String>,
+    pub low_text: Option<String>,
     pub quote_type: String,
     pub data_status: String,
     pub declared_delay_secs: Option<i64>,
@@ -61,6 +65,7 @@ pub struct RawQuote {
     pub price: Option<Decimal>,
     pub bid: Option<Decimal>,
     pub ask: Option<Decimal>,
+    pub open: Option<Decimal>,
     pub high: Option<Decimal>,
     pub low: Option<Decimal>,
     pub prev_close: Option<Decimal>,
@@ -147,6 +152,7 @@ impl SinaAdapter {
             quote.low = parse_decimal(fields[5]);
             quote.prev_close = parse_decimal(fields[7]);
             quote.prev_close_type = Some("close".into());
+            quote.open = parse_decimal(fields[8]).filter(|d| *d > Decimal::ZERO);
             quote.market_time_ms = compose_time(
                 fields.get(12).copied(),
                 Some(fields[6]),
@@ -163,6 +169,7 @@ impl SinaAdapter {
             quote.prev_close = parse_decimal(fields[7]);
             quote.prev_close_type = Some("close".into());
             quote.volume = parse_decimal(fields[9]);
+            quote.open = parse_decimal(fields[8]).filter(|d| *d > Decimal::ZERO);
             quote.market_time_ms = compose_time(fields.get(12).copied(), Some(fields[6]));
         } else if symbol.starts_with("nf_") {
             // nf_: 0 name, 1 HHMMSS, 2 open, 3 high, 4 low, 5 prev_close(?),
@@ -170,6 +177,7 @@ impl SinaAdapter {
             quote.price = parse_decimal(fields[8]);
             quote.bid = parse_decimal(fields[6]).filter(|d| *d > Decimal::ZERO);
             quote.ask = parse_decimal(fields[7]).filter(|d| *d > Decimal::ZERO);
+            quote.open = parse_decimal(fields[2]).filter(|d| *d > Decimal::ZERO);
             quote.high = parse_decimal(fields[3]);
             quote.low = parse_decimal(fields[4]);
             quote.prev_close = parse_decimal(fields[10]);
@@ -184,6 +192,7 @@ impl SinaAdapter {
             quote.ask = parse_decimal(fields[2]);
             quote.prev_close = parse_decimal(fields[3]);
             quote.prev_close_type = Some("close".into());
+            quote.open = parse_decimal(fields[5]).filter(|d| *d > Decimal::ZERO);
             quote.high = parse_decimal(fields[6]);
             quote.low = parse_decimal(fields[7]);
             quote.market_time_ms = compose_time(fields.get(17).copied(), Some(fields[0]));
@@ -346,6 +355,9 @@ pub fn normalize(
         bid_text: raw.bid.map(|d| d.normalize().to_string()),
         ask_text: raw.ask.map(|d| d.normalize().to_string()),
         volume_text: raw.volume.map(|d| d.normalize().to_string()),
+        open_text: raw.open.map(|d| d.normalize().to_string()),
+        high_text: raw.high.map(|d| d.normalize().to_string()),
+        low_text: raw.low.map(|d| d.normalize().to_string()),
         quote_type: request.quote_type.clone(),
         data_status: status.to_string(),
         declared_delay_secs: None,
@@ -369,6 +381,9 @@ mod tests {
         assert_eq!(quote.price, parse_decimal("3644.02"));
         assert_eq!(quote.prev_close, parse_decimal("3654.15"));
         assert_eq!(quote.prev_close_type.as_deref(), Some("close"));
+        assert_eq!(quote.open, parse_decimal("3654.39"));
+        assert_eq!(quote.high, parse_decimal("3704.27"));
+        assert_eq!(quote.low, parse_decimal("3608.49"));
         assert!(quote.market_time_ms.is_some());
     }
 
@@ -382,6 +397,10 @@ mod tests {
         assert_eq!(quote.prev_close_type.as_deref(), Some("settlement"));
         assert_eq!(quote.bid, parse_decimal("91660.000"));
         assert_eq!(quote.ask, parse_decimal("91670.000"));
+        // The day range comes from the snapshot; field 2 is the open.
+        assert_eq!(quote.open, parse_decimal("91800.000"));
+        assert_eq!(quote.high, parse_decimal("91950.000"));
+        assert_eq!(quote.low, parse_decimal("91250.000"));
     }
 
     #[test]
@@ -392,6 +411,9 @@ mod tests {
         assert_eq!(quote.prev_close, parse_decimal("6.6541000000"));
         assert_eq!(quote.bid, parse_decimal("6.6523000000"));
         assert_eq!(quote.ask, parse_decimal("6.6527000000"));
+        assert_eq!(quote.open, parse_decimal("6.6550000000"));
+        assert_eq!(quote.high, parse_decimal("6.6565000000"));
+        assert_eq!(quote.low, parse_decimal("6.6517000000"));
     }
 
     #[test]

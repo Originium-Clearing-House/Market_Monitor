@@ -91,6 +91,9 @@ QuoteView = {
   price: string; currency; unit; quoteType;
   dataStatus: "REALTIME"|"DELAYED"|"UPDATED_UNVERIFIED"|"STALE"|"ERROR"|"MARKET_CLOSED"|"UNAVAILABLE";
   bid: string|null; ask: string|null; volume: string|null;
+  // 来源快照的当日开/高/低（0002 迁移）。来源未提供或为 0 时为 null——
+  // 前端显示 "—"，绝不用本地聚合 K 线或期货序列补齐。
+  open: string|null; high: string|null; low: string|null;
   referencePrice: string|null;
   referenceType: "close"|"settlement"|"local_last_quote"|null;
   change: string|null; changePct: string|null;
@@ -125,3 +128,5 @@ SourceInfo = {
 2. 前端不得直接访问 SQLite、文件系统或行情源（`capabilities/default.json` 只给窗口拖拽/关闭/显示权限）。
 3. 设置变更必须返回保存后的完整 `AppSettings`，前端以返回值覆盖本地草稿。
 4. 事件只用于"有新数据"的通知；前端收到后应以后端返回或 `get_*` 的结果为准。
+5. `QuoteView.open/high/low` 是来源原值：后端不参与派生，前端不得用 `price` 或本地 bars 填补。
+6. 面板/专业视图/走势等纯阅读偏好放前端（`localStorage`），不新增 command，不写数据库。

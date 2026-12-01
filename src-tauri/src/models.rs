@@ -55,6 +55,11 @@ pub struct QuoteView {
     pub bid: Option<String>,
     pub ask: Option<String>,
     pub volume: Option<String>,
+    /// Day open/high/low exactly as the source snapshot reported them.
+    /// `None` = the source did not publish the field (never "0" or a guess).
+    pub open: Option<String>,
+    pub high: Option<String>,
+    pub low: Option<String>,
     pub reference_price: Option<String>,
     pub reference_type: Option<String>,
     pub change: Option<String>,

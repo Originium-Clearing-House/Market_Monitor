@@ -73,7 +73,7 @@ tokio loop (scheduler::spawn)
 |---|---|
 | `categories` / `instruments` / `instrument_settings` | 目录、分类开关、单品种采集与保留期限 |
 | `data_sources` / `instrument_source_bindings` | 来源注册表与品种映射（含许可与限频） |
-| `quotes` | 标准化报价，`UNIQUE(instrument_id, source_id, market_time_ms)` 去重 |
+| `quotes` | 标准化报价，`UNIQUE(instrument_id, source_id, market_time_ms)` 去重；`0002` 起带 `open_price / high_price / low_price` |
 | `price_bars` | 预留：来源原生 K 线（当前只写本地聚合的返回值，不落库） |
 | `reference_prices` | 每日基准，`ref_type ∈ close/settlement/local_last_quote` |
 | `watchlists` / `watchlist_items` | 自选与排序 |
@@ -83,13 +83,19 @@ tokio loop (scheduler::spawn)
 | `app_settings` | KV（`app` 键存整份 JSON 设置） |
 | `schema_migrations` | 迁移版本 |
 
+**迁移**：`db.rs` 维护有序列表（`0001` 初始 16 表 + seed、`0002` 报价开高低），逐条按 `schema_migrations` 是否已应用执行，每条都自带 `INSERT OR IGNORE`。`SCHEMA_VERSION` = 最新一条，备份记录该值；恢复时**接受更旧的版本**（下次打开自动升级），拒绝比程序更新的备份。
+
+**开/高/低的来源**：`hf_` 8=开、4=高、5=低；`gds_` 8/4/5；`nf_` 2=开、3=高、4=低；`fx_` 5/6/7。字段为 0 或缺失时写入 `NULL`，界面显示 `—` 或"来源未提供"，**不用本地聚合金线或期货序列补齐**。这也意味着升级前已采集的历史行没有这三列（`NULL`），是事实而非缺陷。
+
 K 线聚合（`bars.rs`）：按 `bucket_start` 分桶，`1m/5m/15m/1h` 用 UTC 对齐，`1d/1w/1M` 用本地日历对齐；输出 `bar_origin='local'`。**不做前向填充**，缺口保留。
 
 ## 6. 窗口与玻璃
 
-- A：380×250（min 300×140），有装饰，紧凑列表。
-- D：460×320（min 320×180），无装饰，`set_effects(Acrylic)` + 前端半透明层。
+- A：380×280（min 300×140），有装饰，紧凑列表。
+- D：460×340（min 320×180），无装饰，`set_effects(Acrylic)` + 前端半透明层。
 - B：1040×680（min 760×480），有装饰，图表 + 事实栏。
+- 几何顺序：`set_decorations` 必须在 `set_size` 之前（否则 Windows 重新布局非客户区，D 高 29px、B 矮 28px）。
+- 尺寸恢复**主动降级**：`Resized` 事件上报物理/逻辑混用且可能晚于模式切换到达，会导致尺寸记到错误模式，因此每模式固定规范几何，`sizes` 只记录不用于恢复，`<200×140` 的值加载时丢弃。
 - 玻璃透明度：`AppSettings.background_opacity` → Rust 写入 `window-state.json` → 前端 CSS 变量 `--glass-alpha` → `.shell[data-mode=D]` 的 `background: rgba(var(--glass-rgb), var(--glass-alpha))`。**这是真正驱动渲染的 alpha**，不只是原生 tint。
 - 降级：`set_effects` 返回 Err 时 `EffectOutcome.applied=false`，D 模式底部显示"半透明降级"，不再谎称"原生亚克力已启用"。
 - 多屏回退：`ensure_on_screen` 计算窗口与所有显示器交集，<30% 可见则移到主屏居中。
@@ -134,6 +140,9 @@ command 统一返回 `Result<T, AppError>`，序列化为 `{code, message, detai
 | 无自动更新 | OPEN-REL-03 未答 | 手动安装新版本 |
 | A 模式点击行切换到 B | 规格允许 UI Agent 提案交互路径 | 单击 = 进详情 |
 | 玻璃 `glassApplied` 语义 | 只有 `set_effects` 成功才为 true | 失败时显示降级 |
+| 图表"最高/最低"是**本地聚合区间**的最值，事实栏"最高/最低"是**来源当日**快照值 | 两者来源不同：图表画的是本机采集到的时间序列，事实栏读的是最新快照字段 | 两者可能不一致（跨日、或本地记录了盘中更高价）；图表脚注写明"本地聚合" |
+| 图表与事实栏的"开/高/低"可能为 `—` | 升级前采集的历史行没有这三列；来源休市返回空时不写新行 | 不补造、不推算，缺失即缺失 |
+| 专业视图是本地 UI 偏好（`localStorage.btmm.proView`） | 纯阅读偏好，不涉及产品数据，不进数据库/导出 | 换机器不带走；不影响 A/D |
 
 ## 11. 未实现（V1.0 收尾前需补齐）
 

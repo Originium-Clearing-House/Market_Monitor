@@ -130,7 +130,17 @@ export function SettingsPanel() {
   return (
     <div className="panel">
       <header className="panel__head">
-        <h2>设置</h2>
+        <div className="panel__head-main">
+          <button
+            type="button"
+            className="panel__back"
+            onClick={() => setPanel("none")}
+            aria-label="返回"
+          >
+            ←
+          </button>
+          <h2>设置</h2>
+        </div>
         <button type="button" className="icon-button" onClick={() => setPanel("none")} aria-label="关闭">
           ×
         </button>
@@ -314,7 +324,17 @@ export function AlertsPanel() {
   return (
     <div className="panel">
       <header className="panel__head">
-        <h2>价格预警</h2>
+        <div className="panel__head-main">
+          <button
+            type="button"
+            className="panel__back"
+            onClick={() => setPanel("none")}
+            aria-label="返回"
+          >
+            ←
+          </button>
+          <h2>价格预警</h2>
+        </div>
         <button type="button" className="icon-button" onClick={() => setPanel("none")} aria-label="关闭">
           ×
         </button>
@@ -461,7 +481,17 @@ export function BackupPanel() {
   return (
     <div className="panel">
       <header className="panel__head">
-        <h2>备份与导出</h2>
+        <div className="panel__head-main">
+          <button
+            type="button"
+            className="panel__back"
+            onClick={() => setPanel("none")}
+            aria-label="返回"
+          >
+            ←
+          </button>
+          <h2>备份与导出</h2>
+        </div>
         <button type="button" className="icon-button" onClick={() => setPanel("none")} aria-label="关闭">
           ×
         </button>
@@ -598,7 +628,17 @@ export function CategoriesPanel() {
   return (
     <div className="panel">
       <header className="panel__head">
-        <h2>分类与品种</h2>
+        <div className="panel__head-main">
+          <button
+            type="button"
+            className="panel__back"
+            onClick={() => setPanel("none")}
+            aria-label="返回"
+          >
+            ←
+          </button>
+          <h2>分类与品种</h2>
+        </div>
         <button type="button" className="icon-button" onClick={() => setPanel("none")} aria-label="关闭">
           ×
         </button>

@@ -1,6 +1,6 @@
 [package]
 name = "bt-market-monitor"
-version = "1.0.0"
+version = "1.1.0"
 description = "BT Market Monitor - local Windows desktop multi-instrument market monitor"
 authors = ["BT"]
 edition = "2021"
